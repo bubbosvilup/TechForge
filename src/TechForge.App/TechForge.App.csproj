@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF><PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+    <ProjectReference Include="../TechForge.Core/TechForge.Core.csproj" />
+    <ProjectReference Include="../TechForge.Infrastructure/TechForge.Infrastructure.csproj" />
+    <ProjectReference Include="../TechForge.AI/TechForge.AI.csproj" />
+    <ProjectReference Include="../TechForge.Mobile/TechForge.Mobile.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,105 @@
+<Window x:Class="TechForge.App.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:app="clr-namespace:TechForge.App" xmlns:core="clr-namespace:TechForge.Core;assembly=TechForge.Core"
+ Title="TechForge Hub · Conversazioni tecniche" Width="1440" Height="900" MinWidth="1100" MinHeight="700"
+ WindowStartupLocation="CenterScreen" Style="{StaticResource {x:Type Window}}">
+ <Window.InputBindings><KeyBinding Key="Enter" Modifiers="Control" Command="{Binding SaveNoteCommand}"/><KeyBinding Key="Enter" Modifiers="Control+Shift" Command="{Binding AskAiCommand}"/></Window.InputBindings>
+ <Window.Resources>
+  <app:ItalianLabelConverter x:Key="ItalianLabel"/>
+  <BooleanToVisibilityConverter x:Key="VisibleWhenTrue"/>
+  <Style x:Key="ConversationPage" TargetType="Grid">
+   <Setter Property="Visibility" Value="Collapsed"/>
+   <Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Conversazioni"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Archivio"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+  </Style>
+  <Style x:Key="DashboardPage" TargetType="ScrollViewer"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Dashboard"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="OtherPage" TargetType="Border" BasedOn="{StaticResource Card}"><Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Conversazioni"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Archivio"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Dashboard"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="Composer" TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding SelectedCase}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger><DataTrigger Binding="{Binding SelectedCase.IsArchived}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style>
+  <DataTemplate x:Key="CaseRow"><StackPanel Margin="0,2"><TextBlock Text="{Binding Case.Title}" FontWeight="SemiBold"/><TextBlock Text="{Binding Case.Reference}" FontSize="10" Foreground="{StaticResource Muted}" Margin="0,5,0,0"/><TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{StaticResource Muted}"/></StackPanel></DataTemplate>
+  <DataTemplate DataType="{x:Type core:ConversationSegment}" x:Key="Segment">
+   <Grid Margin="0,5,0,5">
+    <app:MarkdownBlock Markdown="{Binding Text}">
+     <app:MarkdownBlock.Style><Style TargetType="app:MarkdownBlock"><Style.Triggers><DataTrigger Binding="{Binding IsCode}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></app:MarkdownBlock.Style>
+    </app:MarkdownBlock>
+    <Border Background="#10171F" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="5" Padding="12" Visibility="{Binding IsCode,Converter={StaticResource VisibleWhenTrue}}">
+     <StackPanel><DockPanel><Button DockPanel.Dock="Right" Content="Copia" Command="{Binding DataContext.CopyCodeCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Text}" Padding="10,4"/><TextBlock Text="CODICE · NON ESEGUITO" FontSize="10" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel>
+      <TextBox Text="{Binding Text,Mode=OneWay}" FontFamily="Cascadia Mono, Consolas" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxHeight="330" Background="Transparent" BorderThickness="0" Padding="0"/>
+     </StackPanel>
+    </Border>
+   </Grid>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type app:AttachmentItem}">
+   <Border Background="#1D2936" CornerRadius="6" Padding="14" Margin="0,0,0,14">
+    <StackPanel><TextBlock Text="FOTOGRAFIA · CONTENUTO LOCALE" Foreground="#A7C6E5" FontSize="10"/>
+     <Image Source="{Binding Thumbnail}" Height="150" Stretch="Uniform" HorizontalAlignment="Left" Margin="0,10,0,10"/>
+     <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/><TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,5,0,0"/>
+     <TextBlock Text="{Binding Error}" Foreground="#FFB5B5"/><CheckBox Content="Includi nella prossima richiesta AI" IsChecked="{Binding SendToAi}" Foreground="#A7C6E5" Margin="0,10,0,0"/>
+     <WrapPanel Margin="0,10,0,0"><Button Content="Apri immagine" Command="{Binding DataContext.PreviewInlineAttachmentCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="10,5"/><Button Content="Rimuovi" Command="{Binding DataContext.RemoveInlineAttachmentCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="10,5"/></WrapPanel>
+    </StackPanel>
+   </Border>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type app:MessageView}">
+   <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18">
+    <StackPanel><DockPanel><TextBlock Text="{Binding Author}" FontSize="11" FontWeight="SemiBold" Foreground="#A7C6E5"/><TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" FontSize="10" HorizontalAlignment="Right"/></DockPanel>
+     <TextBlock Text="{Binding CompletionNotice}" Foreground="#FFB5B5" Margin="0,5,0,0"/><Expander Header="{Binding ContentLabel}" Margin="0,8,0,0">
+      <Expander.Style><Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}"><Setter Property="IsExpanded" Value="True"/><Style.Triggers><DataTrigger Binding="{Binding IsDiagnostic}" Value="True"><Setter Property="IsExpanded" Value="False"/></DataTrigger><DataTrigger Binding="{Binding IsDiagnostic}" Value="False"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander"><StackPanel><TextBlock Text="{TemplateBinding Header}" FontSize="10" Foreground="{StaticResource Muted}"/><ContentPresenter Content="{TemplateBinding Content}"/></StackPanel></ControlTemplate></Setter.Value></Setter></DataTrigger></Style.Triggers></Style></Expander.Style>
+      <StackPanel><ItemsControl ItemsSource="{Binding Segments}" ItemTemplate="{StaticResource Segment}"/><ItemsControl ItemsSource="{Binding Images}"/><ItemsControl ItemsSource="{Binding Message.Citations}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,8,0,0"><TextBlock Text="FONTE WEB DEL PROVIDER - NON EVIDENZA LOCALE" FontSize="10" Foreground="{StaticResource Muted}"/><Button Content="{Binding Title}" Command="{Binding DataContext.OpenCitationCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Url}" Padding="8,4"/><TextBlock Text="{Binding Url}" FontSize="10" Foreground="{StaticResource Muted}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel>
+     </Expander>
+    </StackPanel>
+   </Border>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type app:DiagnosticCard}">
+   <Expander Margin="0,0,0,14" Header="{Binding Test.Name}" Background="#1D2530" Padding="14"><StackPanel><TextBlock Text="RISULTATO REGISTRATO · NON È UNA DIAGNOSI AUTOMATICA" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Test.ObservedResult}" Margin="0,10,0,6"/><TextBlock Text="{Binding Test.Interpretation}"/><TextBlock Text="{Binding Test.Result,Converter={StaticResource ItalianLabel}}"/><TextBlock Text="{Binding Test.Notes}"/></StackPanel></Expander>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type app:ConversationEvent}">
+   <StackPanel Margin="8,4,8,18"><TextBlock Text="{Binding Event.Description,StringFormat=SISTEMA · {0}}" FontSize="11" Foreground="{StaticResource Muted}"/><TextBlock Text="{Binding Event.NewValue,Converter={StaticResource ItalianLabel}}" FontSize="11" Foreground="{StaticResource Muted}"/></StackPanel>
+  </DataTemplate>
+ </Window.Resources>
+ <Grid>
+  <Grid.Style><Style TargetType="Grid"><Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="264"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Border Background="#10161E" BorderBrush="{StaticResource Border}" BorderThickness="0,0,1,0" Padding="14,24,14,12">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Top"><TextBlock Text="TECHFORGE" FontSize="23" FontWeight="Bold" Margin="8,0,0,0"/><TextBlock Text="HUB / ASSISTENTE TECNICO" FontSize="10" Foreground="{StaticResource Muted}" Margin="8,5,0,22"/>
+     <Button Content="＋ Nuova conversazione" Command="{Binding NewCaseCommand}" Background="{StaticResource Accent}" Margin="0,0,0,16"/>
+     <ListBox ItemsSource="{Binding Navigation}" SelectedItem="{Binding Page}" FontSize="11" Margin="0,0,0,14"><ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ListBox.ItemsPanel><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="Padding" Value="8"/><Setter Property="Margin" Value="0,0,4,4"/></Style></ListBox.ItemContainerStyle></ListBox>
+     <TextBlock Text="CONVERSAZIONI DI RIPARAZIONE" FontSize="10" Foreground="{StaticResource Muted}" Margin="8,0,0,10"/>
+     <TextBox Text="{Binding SearchText,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Cerca conversazione" ToolTip="Titolo, riferimento, dispositivo o problema"/>
+     <Expander Header="Filtri facoltativi" Margin="0,8,0,0"><StackPanel><ComboBox ItemsSource="{Binding StatusFilters}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding StatusFilter}" AutomationProperties.Name="Filtro stato" Margin="0,6,0,6"/><ComboBox ItemsSource="{Binding PriorityFilters}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PriorityFilter}" AutomationProperties.Name="Filtro priorità"/></StackPanel></Expander>
+     <Button Content="Cerca / aggiorna" Command="{Binding SearchCommand}" Padding="10,6" Margin="0,8,0,10"/>
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="● DATI LOCALI · HUB LOCALE" FontSize="10" Foreground="#9BB9D8" Margin="6,10,0,0"/>
+    <ListBox ItemsSource="{Binding Cases}" SelectedItem="{Binding SelectedSummary}" ItemTemplate="{StaticResource CaseRow}" AutomationProperties.Name="Conversazioni indipendenti"/>
+   </DockPanel>
+  </Border>
+  <Grid Grid.Column="1" Margin="24,20,20,12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <Border Background="#452B30" Padding="12" Margin="0,0,0,12"><Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Error}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding Error}" Foreground="#FFD4D4"/></ScrollViewer></Border>
+   <Grid Grid.Row="1" Style="{StaticResource ConversationPage}"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <StackPanel Margin="0,0,0,14"><TextBlock Text="{Binding CaseHeading}" FontSize="25" FontWeight="SemiBold"/><TextBlock Text="{Binding CaseSubtitle}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,12"/>
+     <WrapPanel><Button Content="Concludi" Command="{Binding FinishCommand}" Padding="12,6"/><Button Content="Riapri" Command="{Binding ReopenCommand}" Padding="12,6"/><Button Content="Archivia" Command="{Binding ArchiveCommand}" Padding="12,6"/><Button Content="Dettagli avanzati" Command="{Binding OpenDetailsCommand}" Padding="12,6"/><Button Content="Hub / dispositivi" Click="OpenHubControls"/><Button Content="AI / provider" Command="{Binding ConfigureAiCommand}" Padding="12,6"/><Button Content="Utilizzo AI" Command="{Binding ShowUsageCommand}" Padding="12,6"/><Button Content="Mostra / nascondi contesto" Command="{Binding ToggleContextCommand}" Padding="12,6"/></WrapPanel>
+    </StackPanel>
+    <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Grid AllowDrop="True" Drop="AttachmentsDrop"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <TextBlock Text="{Binding AiConfigurationStatus}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,14"/>
+      <Grid Grid.Row="1"><ScrollViewer x:Name="ConversationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><ItemsControl ItemsSource="{Binding ConversationEntries}"/><Border Background="#233246" Padding="16" Margin="0,0,0,12" Visibility="{Binding IsAiRunning,Converter={StaticResource VisibleWhenTrue}}"><StackPanel><TextBlock Text="ASSISTENTE - RISPOSTA IN CORSO, NON ANCORA COMPLETA" FontSize="10" Foreground="#A7C6E5"/><app:MarkdownBlock Markdown="{Binding StreamingText}" Margin="0,10,0,0"/></StackPanel></Border></StackPanel></ScrollViewer>
+       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Margin="20"><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding ConversationEntries.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style><TextBlock Text="Da cosa partiamo?" FontSize="27" Margin="0,0,0,12"/><TextBlock Text="Descrivi un sintomo, incolla l'output di un comando o aggiungi una fotografia. Non serve compilare una scheda tecnica." Foreground="{StaticResource Muted}"/></StackPanel>
+      </Grid>
+      <Border Grid.Row="2" Style="{StaticResource Card}" Padding="14" Margin="0,10,0,0"><StackPanel Style="{StaticResource Composer}">
+       <DockPanel Margin="0,0,0,10"><ComboBox ItemsSource="{Binding ComposerModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ComposerMode}" MinWidth="185" HorizontalAlignment="Left" AutomationProperties.Name="Tipo di messaggio"/><TextBlock Text="Ctrl+Invio locale / Ctrl+Maiusc+Invio AI" Foreground="{StaticResource Muted}" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center"/></DockPanel>
+       <TextBox x:Name="MessageComposer" Text="{Binding Draft,UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="160" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Messaggio della conversazione"/>
+       <WrapPanel Margin="0,10,0,0"><Button Content="＋ Foto / screenshot" Command="{Binding PickAttachmentsCommand}" Padding="10,7"/><Button Content="Incolla immagine" Command="{Binding PasteImageCommand}" Padding="10,7"/><Button Content="Salva locale" Command="{Binding SaveNoteCommand}" Background="{StaticResource Accent}" Padding="14,7"/></WrapPanel>
+       <WrapPanel><Button Content="Chiedi all'AI" Command="{Binding AskAiCommand}" Background="{StaticResource Accent}" Padding="14,7"/><Button Content="Annulla AI" Command="{Binding CancelAiCommand}" Padding="10,7"/><Button Content="Riprova AI" Command="{Binding RetryAiCommand}" Padding="10,7"/><CheckBox Content="Rivedi invio" IsChecked="{Binding ReviewNextRequest}" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/></WrapPanel><TextBlock Text="{Binding AiStatus}" Foreground="#A7C6E5" FontSize="11" Margin="0,4,0,8"/><TextBlock Text="Trascina fotografie nella conversazione · PNG/JPEG · Nessun comando viene eseguito." Foreground="{StaticResource Muted}" FontSize="10"/>
+      </StackPanel></Border>
+     </Grid>
+     <Border Grid.Column="1" Width="270" Style="{StaticResource Card}" Padding="16" Margin="18,0,0,0" Visibility="{Binding IsContextVisible,Converter={StaticResource VisibleWhenTrue}}"><DockPanel>
+      <StackPanel DockPanel.Dock="Top"><TextBlock Text="Contesto tecnico" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="Memoria derivata dalle fonti con AI configurata. Le ipotesi e i conflitti restano distinti dai riscontri confermati." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,8,0,12"/><Button Content="Correggi contesto" Command="{Binding CorrectContextCommand}" Padding="10,6"/></StackPanel>
+      <Button DockPanel.Dock="Bottom" Content="Altri riscontri e riferimenti" Command="{Binding OpenDetailsCommand}" Margin="0,12,0,0" Padding="10,6"/>
+      <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel><TextBlock Text="{Binding Context}" FontSize="12"/><ItemsControl ItemsSource="{Binding MemoryItems}" Margin="0,14,0,0"><ItemsControl.ItemTemplate><DataTemplate><Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="0,12,0,8"><StackPanel><TextBlock Text="{Binding Kind,Converter={StaticResource ItalianLabel}}" FontWeight="SemiBold"/><TextBlock Text="{Binding Value}" Margin="0,5,0,5"/><TextBlock Text="{Binding Evidence,Converter={StaticResource ItalianLabel}}" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding State,Converter={StaticResource ItalianLabel}}" Foreground="#A7C6E5" FontSize="10"/><WrapPanel Margin="0,8,0,0"><Button Content="Fonti" Command="{Binding DataContext.ShowMemorySourcesCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="8,4"/><Button Content="Conferma / correggi" Command="{Binding DataContext.ReviewMemoryCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="8,4"/><Button Content="Scarta" Command="{Binding DataContext.RejectMemoryCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="8,4"/></WrapPanel></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></ScrollViewer>
+     </DockPanel></Border>
+    </Grid>
+   </Grid>
+   <ScrollViewer Grid.Row="1" Style="{StaticResource DashboardPage}" VerticalScrollBarVisibility="Auto"><StackPanel><TextBlock Text="Panoramica del laboratorio" FontSize="27" Margin="0,0,0,18"/><UniformGrid Columns="4"><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="ATTIVE" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.Active}" FontSize="32"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="DA DIAGNOSTICARE" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.AwaitingDiagnosis}" FontSize="32"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="IN ATTESA" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.Waiting}" FontSize="32"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="CONCLUSE" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.Completed}" FontSize="32"/></StackPanel></Border></UniformGrid><TextBlock Text="Conteggi dal database locale. Conclusa non implica riparazione riuscita; archiviate escluse." Foreground="{StaticResource Muted}" Margin="0,0,0,20"/><TextBlock Text="Conversazioni aggiornate di recente" FontSize="18" Margin="0,0,0,16"/><ItemsControl ItemsSource="{Binding RecentCases}"><ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.OpenConversationCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left"><ContentControl Content="{Binding}" ContentTemplate="{StaticResource CaseRow}"/></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></ScrollViewer>
+   <Border Grid.Row="1" Style="{StaticResource OtherPage}"><StackPanel VerticalAlignment="Center" MaxWidth="640" HorizontalAlignment="Center"><TextBlock Text="{Binding Page}" FontSize="27" Margin="0,0,0,18"/><TextBlock Text="{Binding PageDescription}" Foreground="{StaticResource Muted}"/><Button Content="Configura provider AI" Command="{Binding ConfigureAiCommand}" Margin="0,18,0,0"/><Button Content="Apri directory dati" Command="{Binding OpenDataDirectoryCommand}" Margin="0,20,0,0"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Impostazioni"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style></Button></StackPanel></Border>
+  </Grid>
+ </Grid>
+</Window>

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><ProjectReference Include="../TechForge.Core/TechForge.Core.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../TechForge.AI/TechForge.AI.csproj" /><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Web/*" /></ItemGroup>
+</Project>

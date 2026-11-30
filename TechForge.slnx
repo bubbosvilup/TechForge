@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TechForge.AI/TechForge.AI.csproj" />
+    <Project Path="src/TechForge.App/TechForge.App.csproj" />
+    <Project Path="src/TechForge.Core/TechForge.Core.csproj" />
+    <Project Path="src/TechForge.Infrastructure/TechForge.Infrastructure.csproj" />
+    <Project Path="src/TechForge.Mobile/TechForge.Mobile.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TechForge.Core.Tests/TechForge.Core.Tests.csproj" />
+  </Folder>
+</Solution>
