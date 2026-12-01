@@ -1,0 +1,97 @@
+<Window x:Class="TechForge.Diagnostics.Center.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:TechForge.Diagnostics.Center" Style="{StaticResource {x:Type Window}}" Title="TechForge · Diagnostic Center" Width="1240" Height="840" MinWidth="880" MinHeight="640">
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolVisibility"/>
+    <HierarchicalDataTemplate DataType="{x:Type local:InventoryBranch}" ItemsSource="{Binding Children}"><TextBlock Text="{Binding Label}" MaxWidth="500" Margin="2,4"/></HierarchicalDataTemplate>
+    <CollectionViewSource x:Key="SensorView" Source="{Binding Sensors}">
+      <CollectionViewSource.GroupDescriptions><PropertyGroupDescription PropertyName="HardwareLabel"/><PropertyGroupDescription PropertyName="Type"/></CollectionViewSource.GroupDescriptions>
+    </CollectionViewSource>
+  </Window.Resources>
+  <DockPanel Margin="20">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="TECHFORGE / DIAGNOSTICA" FontSize="25" FontWeight="SemiBold" Foreground="#68D7CD"/>
+      <TextBlock Text="D04 · Hardware, Storage e Benchmark · locale e indipendente" Foreground="#ABC0CE" Margin="0,2,0,10"/>
+      <WrapPanel Margin="0,0,0,10" Visibility="{Binding IsHardwareContext, Converter={StaticResource BoolVisibility}}">
+        <TextBlock Text="Profilo di accesso" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <ComboBox ItemsSource="{Binding AccessProfiles}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding AccessProfile}" Width="220" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Profilo di accesso hardware"/>
+        <TextBlock Text="{Binding BackendStatus}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+      </WrapPanel>
+      <WrapPanel>
+        <Button Content="_Panoramica" Command="{Binding NavigateCommand}" CommandParameter="Panoramica"/>
+        <Button Content="_Hardware" Command="{Binding NavigateCommand}" CommandParameter="Hardware"/>
+        <Button Content="_Storage" Command="{Binding NavigateCommand}" CommandParameter="Storage"/>
+        <Button Content="_Benchmark" Command="{Binding NavigateCommand}" CommandParameter="Benchmark"/>
+      </WrapPanel>
+      <Border Background="{StaticResource PanelBrush}" Padding="12" Margin="0,6,0,10" Visibility="{Binding IsHardwareContext, Converter={StaticResource BoolVisibility}}"><TextBlock Text="{Binding Scope}" Foreground="#BBD1DE"/></Border>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="{Binding IsHardwareContext, Converter={StaticResource BoolVisibility}}">
+      <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Foreground="#68D7CD" AutomationProperties.LiveSetting="Polite"/>
+      <Expander Header="Disponibilità e requisiti dei sensori" Foreground="#BBD1DE" Margin="0,5,0,0">
+        <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding BackendDetails}" FontSize="12"/></ScrollViewer>
+      </Expander>
+      <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding Limitations}" FontSize="12" Foreground="#C6B98D" Margin="0,6,0,0"/></ScrollViewer>
+      <TextBlock Text="— = dato non disponibile · osservazioni, non diagnosi verificate · nessun invio in rete" Foreground="#ABC0CE" FontSize="12" Margin="0,5,0,0"/>
+    </StackPanel>
+    <Grid>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsOverview, Converter={StaticResource BoolVisibility}}">
+        <StackPanel>
+          <TextBlock Text="Panoramica" FontSize="22" Margin="0,4,0,12"/>
+          <WrapPanel><Button Content="_Raccogli inventario e snapshot" Command="{Binding CollectCommand}"/><Button Content="Esporta ultimo risultato JSON…" Command="{Binding ExportCommand}"/></WrapPanel>
+          <Border Background="{StaticResource PanelBrush}" Padding="20"><TextBlock Text="{Binding Overview}" FontSize="16"/></Border>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer Visibility="{Binding IsHardware, Converter={StaticResource BoolVisibility}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Grid MinHeight="540" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="140"/><RowDefinition Height="160"/></Grid.RowDefinitions>
+        <StackPanel>
+          <TextBlock Text="Hardware e sensori" FontSize="22" Margin="0,4,0,10"/>
+          <WrapPanel>
+            <Button Content="_Inventario Windows" Command="{Binding InventoryCommand}" ToolTip="Solo inventario Windows Standard; non apre sensori o DLL GPU."/><Button Content="_Snapshot sensori" Command="{Binding SnapshotCommand}"/>
+            <Button Content="_Avvia monitoraggio…" Command="{Binding StartMonitoringCommand}"/><Button Content="_Ferma" Command="{Binding StopCommand}"/>
+            <Button Content="Azzera statistiche" Command="{Binding ResetStatisticsCommand}"/><Button Content="Esporta JSON…" Command="{Binding ExportCommand}"/>
+          </WrapPanel>
+          <WrapPanel>
+            <StackPanel><TextBlock Text="Durata (s)"/><TextBox Text="{Binding DurationSeconds, UpdateSourceTrigger=PropertyChanged}" Width="80" AutomationProperties.Name="Durata monitoraggio in secondi"/></StackPanel>
+            <StackPanel><TextBlock Text="Intervallo (ms)"/><TextBox Text="{Binding IntervalMilliseconds, UpdateSourceTrigger=PropertyChanged}" Width="110" AutomationProperties.Name="Intervallo campioni in millisecondi"/></StackPanel>
+            <StackPanel><TextBlock Text="Max campioni"/><TextBox Text="{Binding MaxSamples, UpdateSourceTrigger=PropertyChanged}" Width="100" AutomationProperties.Name="Massimo campioni"/></StackPanel>
+            <StackPanel><TextBlock Text="Budget JSON (byte)"/><TextBox Text="{Binding OutputBudgetBytes, UpdateSourceTrigger=PropertyChanged}" Width="140" AutomationProperties.Name="Budget massimo JSON in byte"/></StackPanel>
+          </WrapPanel>
+        </StackPanel>
+        <WrapPanel Grid.Row="1" Margin="0,2,0,10">
+          <StackPanel Margin="0,0,10,0"><TextBlock Text="Categoria hardware"/><ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" Width="155" AutomationProperties.Name="Categoria hardware"/></StackPanel>
+          <StackPanel Margin="0,0,10,0"><TextBlock Text="Tipo sensore"/><ComboBox ItemsSource="{Binding SensorTypes}" SelectedItem="{Binding SensorType}" Width="155" AutomationProperties.Name="Tipo sensore"/></StackPanel>
+          <StackPanel><TextBlock Text="Cerca sensori"/><TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="220" AutomationProperties.Name="Cerca sensori"/></StackPanel>
+          <StackPanel Margin="8,0,0,0"><TextBlock Text="{Binding SelectedHardwareLabel}" MaxWidth="230"/><Button Content="Tutto l'hardware" Command="{Binding ClearHardwareSelectionCommand}" Padding="8,3"/></StackPanel>
+        </WrapPanel>
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="0.34*" MinWidth="180"/><ColumnDefinition Width="6"/><ColumnDefinition Width="0.66*"/></Grid.ColumnDefinitions>
+          <TreeView ItemsSource="{Binding Inventory}" SelectedItemChanged="OnHardwareSelected" AutomationProperties.Name="Gerarchia hardware e sensori espandibile"/>
+          <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#385365"/>
+          <DataGrid Grid.Column="2" ItemsSource="{Binding Source={StaticResource SensorView}}" SelectionMode="Single" EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="Sensori raggruppati per hardware e tipo" HorizontalScrollBarVisibility="Auto">
+            <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#68D7CD" Margin="6,5"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
+            <DataGrid.Columns>
+              <DataGridCheckBoxColumn Header="Grafico" Binding="{Binding IsGraphed, UpdateSourceTrigger=PropertyChanged}"/>
+              <DataGridTextColumn Header="Sensore" Binding="{Binding Label}" IsReadOnly="True" Width="160"/>
+              <DataGridTextColumn Header="Categoria" Binding="{Binding Category}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Tipo" Binding="{Binding Type}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Attuale" Binding="{Binding Current}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Min" Binding="{Binding Minimum}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Max" Binding="{Binding Maximum}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Media" Binding="{Binding Average}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Unità" Binding="{Binding Unit}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Validi / mancanti" Binding="{Binding Samples}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Stato" Binding="{Binding Availability}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Campione locale" Binding="{Binding Timestamp}" IsReadOnly="True"/>
+              <DataGridTextColumn Header="Motivo / provenienza" Binding="{Binding Explanation}" IsReadOnly="True" Width="280"/>
+              <DataGridTextColumn Header="Fonte" Binding="{Binding Source}" IsReadOnly="True" Width="200"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+        <local:SensorChart Grid.Row="3" Series="{Binding GraphSeries}" Margin="0,12,0,0" AutomationProperties.Name="Grafici dei sensori selezionati, scale separate per unità"/>
+      </Grid>
+      </ScrollViewer>
+      <TextBlock Text="{Binding UpcomingText}" FontSize="24" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding IsUpcoming, Converter={StaticResource BoolVisibility}}"/>
+      <Grid Visibility="{Binding IsBenchmark, Converter={StaticResource BoolVisibility}}"><local:BenchmarkView DataContext="{Binding Benchmark}"/></Grid>
+      <Grid Visibility="{Binding IsStorage, Converter={StaticResource BoolVisibility}}"><local:StorageInspectorView DataContext="{Binding Storage}"/></Grid>
+    </Grid>
+  </DockPanel>
+</Window>

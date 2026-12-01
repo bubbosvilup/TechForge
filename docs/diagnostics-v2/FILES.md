@@ -1,0 +1,85 @@
+# Diagnostic subsystem file manifest — D04
+
+All files were new additions during D01–D04 implementation. At the owner's explicit request, this checkpoint is committed/pushed to feature/diagnostics-v2 and development is paused. Changes stay inside the four diagnostic directories; root solution, Hub, AI, Mobile, Workbench and existing App are untouched. No merge is performed. Original locks and attribution materials are retained.
+
+D04 added: BenchmarkContracts.cs, BenchmarkTools.cs, DiskSpdAdapter.cs, BenchmarkProcess.cs, TrustedDiskSpd.cs; Center BenchmarkViewModel.cs and BenchmarkView.xaml/.cs; BenchmarkTests.cs; STORAGE_BENCHMARK.md, BENCHMARK_SAFETY.md; upstream DiskSpd source license and official release EULA.
+
+D04 updated: library Contracts.cs, ToolRegistry.cs, DiagnosticEngine.cs, StorageTools.cs; Center App.xaml.cs, DiagnosticCenterViewModel.cs, MainWindow.xaml; ARCHITECTURE, TOOL_CONTRACTS, THIRD_PARTY, ACCEPTANCE, VERIFICATION and this manifest.
+
+D04 production benchmark remains explicitly unavailable; native volume/file identity lease and binary distribution eligibility are outstanding. Plan/parser/comparison and injected execution safety are testable. See STORAGE_BENCHMARK.md for actual support and gates.
+
+Generated bin/obj, portable SDK, downloaded review archive and isolated final verification outputs are ignored prerequisites, not source deliverables. The complete file list follows.
+
+Files: 71
+
+- docs/diagnostics-v2/ACCEPTANCE.md
+- docs/diagnostics-v2/ARCHITECTURE.md
+- docs/diagnostics-v2/BACKEND_CAPABILITY_MATRIX.md
+- docs/diagnostics-v2/BENCHMARK_SAFETY.md
+- docs/diagnostics-v2/D01_REVIEW.md
+- docs/diagnostics-v2/DEPENDENCIES.json
+- docs/diagnostics-v2/dependency_inventory.py
+- docs/diagnostics-v2/FILES.md
+- docs/diagnostics-v2/HARDWARE_INSPECTOR.md
+- docs/diagnostics-v2/LHM-0.9.6-LICENSE
+- docs/diagnostics-v2/LHM-0.9.6-THIRD-PARTY-NOTICES.txt
+- docs/diagnostics-v2/STORAGE_BACKEND_MATRIX.md
+- docs/diagnostics-v2/STORAGE_BENCHMARK.md
+- docs/diagnostics-v2/STORAGE_INSPECTOR.md
+- docs/diagnostics-v2/TechForge.Diagnostics.slnx
+- docs/diagnostics-v2/THIRD_PARTY.md
+- docs/diagnostics-v2/TOOL_CONTRACTS.md
+- docs/diagnostics-v2/upstream/CrystalDiskInfo-LICENSE.txt
+- docs/diagnostics-v2/upstream/DiskSpd-LICENSE.txt
+- docs/diagnostics-v2/upstream/DiskSpd-v2.3-EULA.txt
+- docs/diagnostics-v2/VERIFICATION.md
+- src/TechForge.Diagnostics.Center/App.xaml
+- src/TechForge.Diagnostics.Center/App.xaml.cs
+- src/TechForge.Diagnostics.Center/BenchmarkView.xaml
+- src/TechForge.Diagnostics.Center/BenchmarkView.xaml.cs
+- src/TechForge.Diagnostics.Center/BenchmarkViewModel.cs
+- src/TechForge.Diagnostics.Center/DiagnosticCenterViewModel.cs
+- src/TechForge.Diagnostics.Center/LocalInteraction.cs
+- src/TechForge.Diagnostics.Center/MainWindow.xaml
+- src/TechForge.Diagnostics.Center/MainWindow.xaml.cs
+- src/TechForge.Diagnostics.Center/packages.lock.json
+- src/TechForge.Diagnostics.Center/SensorChart.cs
+- src/TechForge.Diagnostics.Center/StorageInspectorView.xaml
+- src/TechForge.Diagnostics.Center/StorageInspectorView.xaml.cs
+- src/TechForge.Diagnostics.Center/StorageInspectorViewModel.cs
+- src/TechForge.Diagnostics.Center/TechForge.Diagnostics.Center.csproj
+- src/TechForge.Diagnostics/AssemblyInfo.cs
+- src/TechForge.Diagnostics/BenchmarkContracts.cs
+- src/TechForge.Diagnostics/BenchmarkProcess.cs
+- src/TechForge.Diagnostics/BenchmarkTools.cs
+- src/TechForge.Diagnostics/BuiltInTools.cs
+- src/TechForge.Diagnostics/Contracts.cs
+- src/TechForge.Diagnostics/DiagnosticEngine.cs
+- src/TechForge.Diagnostics/DiskSpdAdapter.cs
+- src/TechForge.Diagnostics/LibreHardwareMonitorBackend.cs
+- src/TechForge.Diagnostics/NvidiaSensorBackend.cs
+- src/TechForge.Diagnostics/NvmlNativeApi.cs
+- src/TechForge.Diagnostics/packages.lock.json
+- src/TechForge.Diagnostics/SensorBackendRouter.cs
+- src/TechForge.Diagnostics/StorageContracts.cs
+- src/TechForge.Diagnostics/StorageParsing.cs
+- src/TechForge.Diagnostics/StorageProtocolQueries.cs
+- src/TechForge.Diagnostics/StorageTools.cs
+- src/TechForge.Diagnostics/TechForge.Diagnostics.csproj
+- src/TechForge.Diagnostics/ToolRegistry.cs
+- src/TechForge.Diagnostics/TrustedDiskSpd.cs
+- src/TechForge.Diagnostics/TrustedNvmlLibrary.cs
+- src/TechForge.Diagnostics/WindowsHardwareInventory.cs
+- src/TechForge.Diagnostics/WindowsStorageDiscovery.cs
+- src/TechForge.Diagnostics/WindowsStorageTemperatureBackend.cs
+- src/TechForge.Diagnostics/WindowsSystemSensorBackend.cs
+- tests/TechForge.Diagnostics.Tests/AdvancedBackendTests.cs
+- tests/TechForge.Diagnostics.Tests/AdvancedFixtures.cs
+- tests/TechForge.Diagnostics.Tests/BenchmarkTests.cs
+- tests/TechForge.Diagnostics.Tests/EngineTests.cs
+- tests/TechForge.Diagnostics.Tests/Fixtures.cs
+- tests/TechForge.Diagnostics.Tests/packages.lock.json
+- tests/TechForge.Diagnostics.Tests/StorageFixtures.cs
+- tests/TechForge.Diagnostics.Tests/StorageTests.cs
+- tests/TechForge.Diagnostics.Tests/TechForge.Diagnostics.Tests.csproj
+- tests/TechForge.Diagnostics.Tests/ViewModelTests.cs

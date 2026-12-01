@@ -1,0 +1,620 @@
+{
+  "scope": "Resolved diagnostic solution packages; metadata, not a complete redistribution license bundle",
+  "upstreamEmbeddedNotices": "LHM-0.9.6-THIRD-PARTY-NOTICES.txt",
+  "packages": [
+    {
+      "id": "BlackSharp.Core",
+      "version": "1.0.7",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "LbEc4w0oZ7w4p6+8OjPZgwsJW470aQRuYZgZ9aMN2PW9R79pW3OnZQ32AVVx/21rstX9mKbXaOLWpSAxoANYxQ==",
+      "nuget": "https://www.nuget.org/packages/BlackSharp.Core/1.0.7",
+      "license": "MPL-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MPL-2.0",
+      "repository": "https://github.com/Blacktempel/BlackSharp"
+    },
+    {
+      "id": "CommunityToolkit.Mvvm",
+      "version": "8.4.0",
+      "projects": [
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "tqVU8yc/ADO9oiTRyTnwhFN68hCwvkliMierptWOudIAvWY1mWCh5VFh+guwHJmpMwfg0J0rY+yyd5Oy7ty9Uw==",
+      "nuget": "https://www.nuget.org/packages/CommunityToolkit.Mvvm/8.4.0",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/CommunityToolkit/dotnet"
+    },
+    {
+      "id": "DiskInfoToolkit",
+      "version": "1.1.2",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "vN46svt1hQDkm269p6CzfwDpb/fbyp8oNQuePcvjNSryPLfsxIJZU8amEhir+x5bsKd0ymOXTySzPwFO8o0dpw==",
+      "nuget": "https://www.nuget.org/packages/DiskInfoToolkit/1.1.2",
+      "license": "MPL-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MPL-2.0",
+      "repository": "https://github.com/Blacktempel/DiskInfoToolkit"
+    },
+    {
+      "id": "HidSharp",
+      "version": "2.6.4",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "UcGvtnXFcatwHBXr+ei8GEXvg//wjGmDGQ6Xvb+7M4vHjURAhSLIJ+dSZv0BnAhQEpNlH8G4P7JxYnMH8Aph4g==",
+      "nuget": "https://www.nuget.org/packages/HidSharp/2.6.4",
+      "license": "LICENSE.txt",
+      "licenseType": "file",
+      "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+      "repository": null
+    },
+    {
+      "id": "LibreHardwareMonitorLib",
+      "version": "0.9.6",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "W4hQ5Ja51/1cEDZnh9kG5UHFBwjjY2+oIpSUhSsgeYXKRKezrkw3sEFrhQkrOuo53xkXyfWV8ZErMqQuGqWIMQ==",
+      "nuget": "https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6",
+      "license": "MPL-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MPL-2.0",
+      "repository": "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor"
+    },
+    {
+      "id": "Microsoft.CodeCoverage",
+      "version": "17.14.1",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "pmTrhfFIoplzFVbhVwUquT+77CbGH+h4/3mBpdmIlYtBi9nAB+kKI6dN3A/nV4DFi3wLLx/BlHIPK+MkbQ6Tpg==",
+      "nuget": "https://www.nuget.org/packages/Microsoft.CodeCoverage/17.14.1",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/microsoft/vstest"
+    },
+    {
+      "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "version": "10.0.0",
+      "projects": [
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "L3AdmZ1WOK4XXT5YFPEwyt0ep6l8lGIPs7F5OOBZc77Zqeo01Of7XXICy47628sdVl0v/owxYJTe86DTgFwKCA==",
+      "nuget": "https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/10.0.0",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "Microsoft.Extensions.DependencyInjection",
+      "version": "10.0.0",
+      "projects": [
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "f0RBabswJq+gRu5a+hWIobrLWiUYPKMhCD9WO3sYBAdSy3FFH14LMvLVFZc2kPSCimBLxSuitUhsd6tb0TAY6A==",
+      "nuget": "https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/10.0.0",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "17.14.1",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "HJKqKOE+vshXra2aEHpi2TlxYX7Z9VFYkr+E5rwEvHC8eIXiyO+K9kNm8vmNom3e2rA56WqxU+/N9NJlLGXsJQ==",
+      "nuget": "https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/17.14.1",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/microsoft/vstest"
+    },
+    {
+      "id": "Microsoft.TestPlatform.ObjectModel",
+      "version": "17.14.1",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "xTP1W6Mi6SWmuxd3a+jj9G9UoC850WGwZUps1Wah9r1ZxgXhdJfj1QqDLJkFjHDCvN42qDL2Ps5KjQYWUU0zcQ==",
+      "nuget": "https://www.nuget.org/packages/Microsoft.TestPlatform.ObjectModel/17.14.1",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/microsoft/vstest"
+    },
+    {
+      "id": "Microsoft.TestPlatform.TestHost",
+      "version": "17.14.1",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "d78LPzGKkJwsJXAQwsbJJ7LE7D1wB+rAyhHHAaODF+RDSQ0NgMjDFkSA1Djw18VrxO76GlKAjRUhl+H8NL8Z+Q==",
+      "nuget": "https://www.nuget.org/packages/Microsoft.TestPlatform.TestHost/17.14.1",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/microsoft/vstest"
+    },
+    {
+      "id": "Mono.Posix.NETStandard",
+      "version": "1.0.0",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "vSN/L1uaVwKsiLa95bYu2SGkF0iY3xMblTfxc8alSziPuVfJpj3geVqHGAA75J7cZkMuKpFVikz82Lo6y6LLdA==",
+      "nuget": "https://www.nuget.org/packages/Mono.Posix.NETStandard/1.0.0",
+      "license": null,
+      "licenseType": null,
+      "licenseUrl": "https://go.microsoft.com/fwlink/?linkid=869050",
+      "repository": null
+    },
+    {
+      "id": "Newtonsoft.Json",
+      "version": "13.0.3",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ==",
+      "nuget": "https://www.nuget.org/packages/Newtonsoft.Json/13.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/JamesNK/Newtonsoft.Json"
+    },
+    {
+      "id": "RAMSPDToolkit-NDD",
+      "version": "1.4.2",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "pqIwn/HqXFnW4FVKybq6gZh3YK14OOLGWkgZzDdewjAInCOu86EO2L+FCQo8j1/v1sKwv+vgX5pnehxyrlJYJw==",
+      "nuget": "https://www.nuget.org/packages/RAMSPDToolkit-NDD/1.4.2",
+      "license": "MPL-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MPL-2.0",
+      "repository": "https://github.com/Blacktempel/RAMSPDToolkit"
+    },
+    {
+      "id": "runtime.android-arm.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "6W4qZX0X7FF+PHM9Kaa5ZsTLcGJAzCU7FB4Tjy1vTg2rUIEjDqijWTtpz8vY6gBzZaG+tD0/EKUyGnfq6d/d/Q==",
+      "nuget": "https://www.nuget.org/packages/runtime.android-arm.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.android-arm64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "4OdNg2Du1kvm0b4tSErkA4wfH32YmgUqeSLzekk6NdCR61brCp4vttTJl0epZMwbRppXuy/jY7pV0WtP4ymnfQ==",
+      "nuget": "https://www.nuget.org/packages/runtime.android-arm64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.android-x64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "nP7xJSDSqRktV4kEd0kr4n0xhzJFuQjh7L/AgrKB3C4QK5TA/8NimJmTl1ogngvnXn2vilH2Hk+keBIvuoGWCA==",
+      "nuget": "https://www.nuget.org/packages/runtime.android-x64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.android-x86.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "f/neqijoVpgl/PcrXYeLNfCC2t74XYIcaHvtSaF3zaIdJ3hf5wrwRC9gzYLXHRLg/j4DRsCHEw8rlux/dNh7XA==",
+      "nuget": "https://www.nuget.org/packages/runtime.android-x86.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-arm.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "cwiQmy95Zd42K4kMzDt8GkXNKHWDkRZIIyb3MteRrgJKubH2DMA6VY3JiFeR+1hQ7i31Ck+dYyt8wUkElZ/NrQ==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-arm.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-arm64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "cEx+Xm0ZNPsuoYTFwXZ6qRstwXQ7vJjbb3jWzo5s5xIeEgpTDdfiUjTgK3Gl618mWgb7+Gn6Vt5pT07RxFC28Q==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-arm64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-bionic-arm64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "kB21sNzlKgTj3V/LZhnTLFuViiGKtkiUG2GdEW+z3jdeUtRoxqBBXryzMqy0oUOy5idBW2pA6bh+iLGaj+GThA==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-bionic-arm64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-bionic-x64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "/Ud7EYdpnBGJ/x7DdqVFEJOQtEcf9rsD6/1iyUBJNfhhs8JljZLewJHp1cXr1DVCaWWc9jSWIc4g+QpMct/22A==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-bionic-x64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-musl-arm.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "pBubukkmXD9e4Ju004bEHL3TE5mYahONCVwrJ5b+7/cj8smSY2H5sKTyURiVF1EfX55yORKyTyQ3dALA5yTTlg==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-musl-arm.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-musl-arm64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "+FR6SvpZya66Wv26MVEK4l2gnjfZnBVUz675eaTcMQ/KWAy+GMaPyhRaBIMnQJf5gfuu3x1qgeAzpmeFkOPGBw==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-musl-arm64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-musl-x64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "Ee1XnOSKgeJGBcnd7LLLkyXEbE/JcpQ3pUlbPXqugl0YD55jVubpYebzGYI+ilrnBLCRiV0BR822b2XmerIKGw==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-musl-x64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.linux-x64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "U+Zr1KuBDIIwgR2gTMFbBAtkr4WnKdEXxmknPa3X8Qy6oCi4+MTRmq2zmTh7wxXQXTdmhfXg2tyy7DuVHtB+xQ==",
+      "nuget": "https://www.nuget.org/packages/runtime.linux-x64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.maccatalyst-arm64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "9yTgh3ZKCBTGEO4YS76g/K15s2qSdeEZDqWteixUPeRsETsuBUwUPF39Fk39OPlRgwhqEuhtHy1Hf6BSOETfAg==",
+      "nuget": "https://www.nuget.org/packages/runtime.maccatalyst-arm64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.maccatalyst-x64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "0gxqUZYQ1T1o5VzgyEMKiSPKJtPbleF2nbjZa5QKZQvPgSlrZFL+FrW4LywIk2scOpXu+Vd5Mv8AGGV7slhYWA==",
+      "nuget": "https://www.nuget.org/packages/runtime.maccatalyst-x64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "7U3HW0JzAeg9PWaYBcyWLFMq2RSexgJ8uVCR3E2QVJJ/IZnRT0wYRhyEx3zBSbKYzN3KE6MDiRd6CN4hR7YkqA==",
+      "nuget": "https://www.nuget.org/packages/runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.osx-arm64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "qnEjXlIazxaRAhBet0EupWoJQ9PKsXjThpMKGP/ZsCjZgHEb+zs9wft82wY27OagyPOCg9D4hJHWKt5LTbJNZg==",
+      "nuget": "https://www.nuget.org/packages/runtime.osx-arm64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "runtime.osx-x64.runtime.native.System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "L1gcOL5kcfeeujKQbqJmpeTLsT0c6DeaJ9w6PY9oZ+/WESyya+Zj7StKguXR5j93o3o86FjcN05yufpoCz7R2g==",
+      "nuget": "https://www.nuget.org/packages/runtime.osx-x64.runtime.native.System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "System.CodeDom",
+      "version": "10.0.2",
+      "projects": [
+        "src/TechForge.Diagnostics"
+      ],
+      "contentHash": "eih1MnL4tnSjHUhzae0dmpu50Sm0s54faHZc8yhzYfmubAubkBIIulYYN28fasD1m41mhl6Cenhs9/F0aLv3FA==",
+      "nuget": "https://www.nuget.org/packages/System.CodeDom/10.0.2",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "System.IO.FileSystem.AccessControl",
+      "version": "5.0.0",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "SxHB3nuNrpptVk+vZ/F+7OHEpoHUIKKMl02bUmYHQr1r+glbZQxs7pRtsf4ENO29TVm2TH3AEeep2fJcy92oYw==",
+      "nuget": "https://www.nuget.org/packages/System.IO.FileSystem.AccessControl/5.0.0",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "git://github.com/dotnet/runtime"
+    },
+    {
+      "id": "System.IO.Ports",
+      "version": "10.0.3",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "Zs04mZ/dQtaFQ+hpQNDtijBs+6aM9j2fQPp8zNZTfh8DboVNNv7Sw6gH00hT+PVcAhEozlfT+n59Svm6Ug8ROA==",
+      "nuget": "https://www.nuget.org/packages/System.IO.Ports/10.0.3",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "System.Management",
+      "version": "10.0.2",
+      "projects": [
+        "src/TechForge.Diagnostics",
+        "src/TechForge.Diagnostics.Center",
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "eFftuy3i844lVKCb4lJvvjKfcvPVcW8KrAdSaIOcRL42/Fisj46hwUs8Bky+4avzMe5Snm5t7aSayOI1mybYXg==",
+      "nuget": "https://www.nuget.org/packages/System.Management/10.0.2",
+      "license": "MIT",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "repository": "https://github.com/dotnet/dotnet"
+    },
+    {
+      "id": "xunit.abstractions",
+      "version": "2.0.3",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg==",
+      "nuget": "https://www.nuget.org/packages/xunit.abstractions/2.0.3",
+      "license": null,
+      "licenseType": null,
+      "licenseUrl": "https://raw.githubusercontent.com/xunit/xunit/master/license.txt",
+      "repository": null
+    },
+    {
+      "id": "xunit.analyzers",
+      "version": "1.18.0",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "OtFMHN8yqIcYP9wcVIgJrq01AfTxijjAqVDy/WeQVSyrDC1RzBWeQPztL49DN2syXRah8TYnfvk035s7L95EZQ==",
+      "nuget": "https://www.nuget.org/packages/xunit.analyzers/1.18.0",
+      "license": "Apache-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "repository": "https://github.com/xunit/xunit.analyzers"
+    },
+    {
+      "id": "xunit.assert",
+      "version": "2.9.3",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "/Kq28fCE7MjOV42YLVRAJzRF0WmEqsmflm0cfpMjGtzQ2lR5mYVj1/i0Y8uDAOLczkL3/jArrwehfMD0YogMAA==",
+      "nuget": "https://www.nuget.org/packages/xunit.assert/2.9.3",
+      "license": "Apache-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "repository": "https://github.com/xunit/xunit"
+    },
+    {
+      "id": "xunit.core",
+      "version": "2.9.3",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "BiAEvqGvyme19wE0wTKdADH+NloYqikiU0mcnmiNyXaF9HyHmE6sr/3DC5vnBkgsWaE6yPyWszKSPSApWdRVeQ==",
+      "nuget": "https://www.nuget.org/packages/xunit.core/2.9.3",
+      "license": "Apache-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "repository": "https://github.com/xunit/xunit"
+    },
+    {
+      "id": "xunit.extensibility.core",
+      "version": "2.9.3",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "kf3si0YTn2a8J8eZNb+zFpwfoyvIrQ7ivNk5ZYA5yuYk1bEtMe4DxJ2CF/qsRgmEnDr7MnW1mxylBaHTZ4qErA==",
+      "nuget": "https://www.nuget.org/packages/xunit.extensibility.core/2.9.3",
+      "license": "Apache-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "repository": "https://github.com/xunit/xunit"
+    },
+    {
+      "id": "xunit.extensibility.execution",
+      "version": "2.9.3",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "yMb6vMESlSrE3Wfj7V6cjQ3S4TXdXpRqYeNEI3zsX31uTsGMJjEw6oD5F5u1cHnMptjhEECnmZSsPxB6ChZHDQ==",
+      "nuget": "https://www.nuget.org/packages/xunit.extensibility.execution/2.9.3",
+      "license": "Apache-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "repository": "https://github.com/xunit/xunit"
+    },
+    {
+      "id": "xunit.runner.visualstudio",
+      "version": "3.1.1",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "gNu2zhnuwjq5vQlU4S7yK/lfaKZDLmtcu+vTjnhfTlMAUYn+Hmgu8IIX0UCwWepYkk+Szx03DHx1bDnc9Fd+9w==",
+      "nuget": "https://www.nuget.org/packages/xunit.runner.visualstudio/3.1.1",
+      "license": "Apache-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "repository": "https://github.com/xunit/visualstudio.xunit"
+    },
+    {
+      "id": "xunit",
+      "version": "2.9.3",
+      "projects": [
+        "tests/TechForge.Diagnostics.Tests"
+      ],
+      "contentHash": "TlXQBinK35LpOPKHAqbLY4xlEen9TBafjs0V5KnA4wZsoQLQJiirCR4CbIXvOH8NzkW4YeJKP5P/Bnrodm0h9Q==",
+      "nuget": "https://www.nuget.org/packages/xunit/2.9.3",
+      "license": "Apache-2.0",
+      "licenseType": "expression",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "repository": "https://github.com/xunit/xunit"
+    }
+  ]
+}

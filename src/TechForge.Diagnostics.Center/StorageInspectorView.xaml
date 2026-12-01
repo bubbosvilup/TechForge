@@ -1,0 +1,41 @@
+<UserControl x:Class="TechForge.Diagnostics.Center.StorageInspectorView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="0,8,0,0">
+      <TextBlock Text="Storage Inspector" FontSize="22" Margin="0,0,0,8"/>
+      <TextBlock Text="{Binding Scope}" Foreground="#BBD1DE" Margin="0,0,0,10"/>
+      <WrapPanel>
+        <Button Content="_Enumera dischi" Command="{Binding EnumerateCommand}"/><Button Content="Ispezione _Windows" Command="{Binding InspectCommand}"/>
+        <Button Content="_SMART / NVMe…" Command="{Binding ReadSmartCommand}"/><Button Content="Analizza evidenza" Command="{Binding AnalyzeCommand}"/>
+        <Button Content="Annulla" Command="{Binding StopCommand}"/><Button Content="Esporta JSON…" Command="{Binding ExportCommand}"/>
+      </WrapPanel>
+      <ComboBox ItemsSource="{Binding Disks}" SelectedItem="{Binding SelectedDisk}" IsEnabled="{Binding IsIdle}" MinWidth="260" HorizontalAlignment="Left" Margin="0,0,0,10" AutomationProperties.Name="Disco Windows selezionato tramite identità opaca">
+        <ComboBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Model}"/><TextBlock FontSize="11"><Run Text="{Binding Interface}"/><Run Text=" · "/><Run Text="{Binding CapacityBytes}"/><Run Text=" byte · sessione "/><Run Text="{Binding Id}"/></TextBlock></StackPanel></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+      <Border Background="#18222D" Padding="12"><TextBlock Text="{Binding Summary}"/></Border>
+      <TextBlock Text="{Binding Status}" Foreground="#68D7CD" FontWeight="SemiBold" Margin="0,10,0,5" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock Text="{Binding Availability}" Foreground="#C6B98D" FontSize="12"/>
+      <Expander Header="Partizioni e volumi (ultima enumerazione Windows)" Foreground="#BBD1DE" Margin="0,8"><TextBlock Text="{Binding Volumes}" Margin="8"/></Expander>
+      <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="300" HorizontalAlignment="Left" AutomationProperties.Name="Cerca campo NVMe o attributo ATA"/>
+      <TextBlock Text="Campi NVMe e contatori Windows · colonne dedicate, nessuna normalizzazione ATA" FontWeight="SemiBold" Margin="0,5"/>
+      <DataGrid ItemsSource="{Binding Fields}" Height="210" IsReadOnly="True" AutomationProperties.Name="Campi salute NVMe e contatori riportati Windows">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Campo" Binding="{Binding Label}" Width="230"/><DataGridTextColumn Header="Valore esatto" Binding="{Binding Value, TargetNullValue=non disponibile}" Width="220"/>
+          <DataGridTextColumn Header="Unità" Binding="{Binding Unit}" Width="170"/><DataGridTextColumn Header="Disponibilità" Binding="{Binding Availability}"/>
+          <DataGridTextColumn Header="Fonte" Binding="{Binding Source}" Width="200"/><DataGridTextColumn Header="Motivo" Binding="{Binding Reason}" Width="240"/>
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="Attributi ATA · raw vendor-specific, significato non assunto" FontWeight="SemiBold" Margin="0,12,0,5"/>
+      <DataGrid ItemsSource="{Binding AtaAttributes}" Height="200" IsReadOnly="True" AutomationProperties.Name="Attributi ATA normalizzati worst soglia e raw separati">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="ID" Binding="{Binding Id, StringFormat=X2}"/><DataGridTextColumn Header="Nome comune" Binding="{Binding Name}" Width="220"/>
+          <DataGridTextColumn Header="Attuale norm." Binding="{Binding Current}"/><DataGridTextColumn Header="Worst norm." Binding="{Binding Worst}"/><DataGridTextColumn Header="Soglia" Binding="{Binding Threshold, TargetNullValue=non disponibile}"/>
+          <DataGridTextColumn Header="Raw hex (ordine byte)" Binding="{Binding RawHex}"/><DataGridTextColumn Header="Raw uint48 (senza unità)" Binding="{Binding RawUnsignedDecimal}"/>
+          <DataGridTextColumn Header="Stato" Binding="{Binding Status}"/><DataGridTextColumn Header="Interpretazione / limiti" Binding="{Binding Interpretation}" Width="300"/>
+        </DataGrid.Columns>
+      </DataGrid>
+      <Expander Header="Log NVMe raw (512 byte, senza Identify)" Foreground="#BBD1DE" Margin="0,10"><TextBox Text="{Binding RawNvme, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="120" VerticalScrollBarVisibility="Auto"/></Expander>
+      <TextBlock Text="Riscontri deterministici · nessuna riparazione automatica" FontWeight="SemiBold" Margin="0,5"/>
+      <ItemsControl ItemsSource="{Binding Findings}"><ItemsControl.ItemTemplate><DataTemplate><Border Background="#18222D" Padding="10" Margin="0,0,0,6"><StackPanel><TextBlock Text="{Binding Severity}" Foreground="#C6B98D"/><TextBlock Text="{Binding Explanation}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
