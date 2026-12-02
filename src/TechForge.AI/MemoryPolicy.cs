@@ -54,13 +54,16 @@ public static class MemoryPolicy
                 throw new ProviderException("memory_source","Il modello ha indicato fonti mancanti, non inviate o di un'altra lavorazione. Nessuna proposta applicata.");
             if(p.Kind==MemoryKind.FaultClassification && taxonomy.All(c=>c.Id!=p.Value))throw new ProviderException("memory_classification","Classificazione inesistente: proposta rifiutata.");
             if(p.Kind==MemoryKind.RepairOutcome && !Enum.TryParse<RepairOutcome>(p.Value,out _))throw new ProviderException("memory_outcome","Esito di riparazione non valido.");
+            var machineSource=p.SourceMessageIds.Any(id=>item.Messages.Any(m=>m.Id==id&&m.Role==ChatRole.System
+                &&m.ContentType==MessageContentType.DiagnosticResult&&m.Source.StartsWith("Workbench:",StringComparison.Ordinal)
+                &&Normalize(turn.SourceMessages[id]).Contains(Normalize(p.Quote),StringComparison.Ordinal)));
             var texts=p.SourceMessageIds.Select(id=>turn.SourceMessages[id]).ToList();
             var quoteGrounded=texts.Any(t=>Normalize(t).Contains(Normalize(p.Quote),StringComparison.Ordinal));
             var valueGrounded=texts.Any(t=>Normalize(t).Contains(Normalize(p.Value),StringComparison.Ordinal));
             var quoteWasSent=Normalize(turn.UserText).Contains(Normalize(p.Quote),StringComparison.Ordinal)||Normalize(turn.EvidenceText).Contains(Normalize(p.Quote),StringComparison.Ordinal);
             // Text-based auto-application is grounded in the reviewed outgoing content, never assistant prose.
             var auto=quoteGrounded&&quoteWasSent&&p.Confidence is EvidenceConfidence.Medium or EvidenceConfidence.High;
-            if(p.Evidence is MemoryEvidence.MachineCollected or MemoryEvidence.ConfirmedFinding or MemoryEvidence.VerifiedOutcome || p.Kind is MemoryKind.ConfirmedFinding or MemoryKind.RepairOutcome)auto=false;
+            if(machineSource || p.Evidence is MemoryEvidence.MachineCollected or MemoryEvidence.ConfirmedFinding or MemoryEvidence.VerifiedOutcome || p.Kind is MemoryKind.ConfirmedFinding or MemoryKind.RepairOutcome)auto=false;
             if(p.Kind==MemoryKind.Hypothesis)auto&=p.Evidence==MemoryEvidence.Hypothesis;
             else if(p.Kind==MemoryKind.NextAction)auto&=p.Evidence==MemoryEvidence.ProposedAction;
             else if(p.Kind==MemoryKind.FaultClassification)auto&=p.Evidence==MemoryEvidence.Hypothesis;
@@ -69,7 +72,7 @@ public static class MemoryPolicy
             var previous=CurrentValue(item,p.Kind);
             var conflict=previous.Length>0 && !Normalize(previous).Contains(Normalize(p.Value),StringComparison.Ordinal) && p.Kind is MemoryKind.Manufacturer or MemoryKind.DeviceModel or MemoryKind.OperatingSystem or MemoryKind.ConfirmedFinding or MemoryKind.RepairOutcome;
             if(p.Kind==MemoryKind.CaseTitle && !item.IsTitleProvisional)conflict=true;
-            var memory=new TechnicalMemory{RepairCaseId=item.Id,Kind=p.Kind,Value=p.Value,Evidence=p.Evidence==MemoryEvidence.MachineCollected?MemoryEvidence.TechnicianReported:p.Evidence,Quote=p.Quote,SourceMessageIds=p.SourceMessageIds,SourceAttachmentIds=p.SourceAttachmentIds,
+            var memory=new TechnicalMemory{RepairCaseId=item.Id,Kind=p.Kind,Value=p.Value,Evidence=machineSource&&quoteWasSent?MemoryEvidence.MachineCollected:p.Evidence==MemoryEvidence.MachineCollected?MemoryEvidence.TechnicianReported:p.Evidence,Quote=p.Quote,SourceMessageIds=p.SourceMessageIds,SourceAttachmentIds=p.SourceAttachmentIds,
                 Provider=turn.Settings.Provider,Model=turn.ResolvedMemoryModel??turn.Settings.EffectiveMemoryModel,Confidence=p.Confidence,PreviousValue=previous,State=conflict?MemoryState.Conflict:auto?MemoryState.Applied:MemoryState.NeedsReview};
             item.Memory.Add(memory);result.Add(memory);
             if(memory.State==MemoryState.Applied)Project(item,memory,taxonomy,false);

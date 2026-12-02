@@ -1,4 +1,4 @@
-# Roadmap after milestone 04
+# Roadmap after milestone 07
 
 ## Retained foundations
 
@@ -23,11 +23,11 @@ Expose the existing AI engine, repository and stream ingestion through one centr
 
 Then deliver Capture as a mobile-friendly browser for photographed work orders, targeted photos and synchronized chat. Deliver browser Workbench through the same infrastructure for selected-case chat/uploads/command copying/results without permanent installation or personal-account login.
 
-## Subsequent portable capabilities and knowledge
+## Milestone 05 and subsequent knowledge
 
-Optional portable Windows Workbench comes only when deeper local diagnostics justify it. Independently extensible, versioned capabilities must declare schemas/platform/privilege/side effects/limits/approval and preserve execution provenance. Initial candidates: system/storage/battery information, Windows health, logs/network/processes/services and screenshots. Exact local approval and least privilege are prerequisites for any side-effecting operation. Never provide a general shell, unrestricted AI command execution, automatic destructive actions or persistent customer-device agents/services/startup entries.
+Portable Windows Workbench implements read-only system, storage, performance, battery, event, network and driver operations with exact local approval, versioned contracts and case/session provenance. It uses the shared Hub and supports screenshot preview/upload and bounded OpenRouter proposals. Physical device, trusted LAN, real diagnostics and live tool-call verification are pending on an explicitly authorized test system. [Acceptance checklist](WORKBENCH.md).
 
-Later add verified-outcome knowledge with source cases, semantic historical retrieval, deterministic analytics, conversation/document import, technical PDF reports and encrypted whole-data backups with tested restore. AI may enrich/explain but cannot invent statistics or promote correlations into proven successful interventions. No routine manual knowledge-entry obligation, time tracking, telemetry, mandatory cloud database or CRM/inventory expansion.
+Milestone 06 adds evidence-linked knowledge, deterministic analytics and local full-text retrieval. Semantic ranking, conversation/document import, technical PDF reports and encrypted whole-data backups with tested restore remain later work. AI may enrich/explain but cannot invent statistics or promote correlations into proven successful interventions. No routine manual knowledge-entry obligation, time tracking, telemetry, mandatory cloud database or CRM/inventory expansion.
 
 ## Provider priorities after strategy correction
 
@@ -46,4 +46,20 @@ Delivered embedded Kestrel, explicit loopback/LAN lifecycle and trusted-certific
 
 Before laboratory rollout, complete trusted DNS/TLS/revocation/client trust/firewall provisioning and the exact physical-device/manual acceptance in [HUB_NETWORKING.md](HUB_NETWORKING.md). Browser automation was blocked in this environment; do not treat HTTP integration tests or WPF start checks as phone/QR/browser/tray acceptance. Live provider inference remains a separate synthetic acceptance gate.
 
-Next hardening: complete browser/DPI/accessibility coverage, large-history pagination, notification-area recovery scenarios, stricter isolated full-codec image validation/scanning and operator-reviewed session UX improvements. Preserve originals/evidence and do not call signature checks a malware scan. Then consider narrowly scoped portable diagnostic capabilities only with exact local approval; no remote shell or permanent customer agent.
+Next hardening: complete browser/DPI/accessibility coverage, large-history pagination, notification-area recovery scenarios, stricter isolated full-codec image validation/scanning and operator-reviewed session UX improvements. Preserve originals/evidence and do not call signature checks a malware scan. Complete the Milestone 05 authorized-device checklist before relying on portable diagnostics in the lab.
+
+## Milestone 05.1 acceptance gates
+
+Workbench adds persistent investigations, automatic preparation of reviewed follow-ups, correlated OpenRouter continuations, session-bound read grants, configurable repair-session lifetime, provisioned TLS profiles and multi-monitor/region screenshots. The restricted workstation was used for builds, isolated tests and local packaging. Authorized-device acceptance still covers real diagnostics, physical pairing and LAN, profile rotation and revocation, live inference, screenshot behavior at mixed DPI, startup/memory and runtime cleanup. [Acceptance checklist](WORKBENCH.md).
+
+## Milestone 06 acceptance
+
+The Hub desktop now offers [Analytics](ANALYTICS.md) and a [Knowledge Base](KNOWLEDGE_ENGINE.md). Release verification uses isolated synthetic records. Interactive desktop drill-down, keyboard, layout and DPI checks remain for an explicitly authorized device.
+
+## Milestone 07 acceptance
+
+Lexical historical retrieval and a separate desktop Intelligence workspace are available. Semantic ranking remains optional future work. [Historical acceptance](HISTORICAL_RAG.md) and [Intelligence acceptance](INTELLIGENCE.md) cover authorized-device and live provider checks.
+
+## Milestone 08 acceptance
+
+Desktop conversation import supports local preview, range selection, case association, technical references and source-linked historical evidence. Optional AI analysis requires separate consent and review. Desktop and live checks remain pending on an authorized test computer. [Import acceptance](CONVERSATION_IMPORT.md) and [privacy controls](IMPORT_PRIVACY.md) describe the checks.

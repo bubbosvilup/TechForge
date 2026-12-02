@@ -33,9 +33,9 @@ public sealed record ClassificationRow(Classification Classification, CaseClassi
     public string Label => $"{Classification.Group} / {Classification.Label}";
 }
 
-public sealed partial class MainViewModel(IRepairRepository repository, IAttachmentService attachments, LocalDataOptions options, AiEngine aiEngine, IAiConfiguration aiConfiguration, IAiRunStore aiRuns, IEnumerable<IAiProvider> aiProviders, HubEvents hubEvents) : ObservableObject
+public sealed partial class MainViewModel(IRepairRepository repository, IAttachmentService attachments, LocalDataOptions options, AiEngine aiEngine, IAiConfiguration aiConfiguration, IAiRunStore aiRuns, IEnumerable<IAiProvider> aiProviders, HubEvents hubEvents, ILaboratoryIntelligence laboratory, HistoricalContext historical, IntelligenceEngine intelligence, IIntelligenceStore intelligenceStore, IConversationImportStore importStore, ConversationImportParser importParser, ConversationImportService importService, ImportAnalysisService importAnalysis) : ObservableObject
 {
-    public string[] Navigation { get; } = ["Conversazioni", "Archivio", "Dashboard", "Analytics", "Knowledge Base", "Dispositivi", "Impostazioni"];
+    public string[] Navigation { get; } = ["Conversazioni", "Archivio", "Dashboard", "Analytics", "Knowledge Base", "Intelligence", "Importa conversazioni", "Dispositivi", "Impostazioni"];
     public string[] AdvancedTabs { get; } = ["Diagnostica", "Hardware", "Cronologia", "Report"];
     public Choice<ComposerMode>[] ComposerModes { get; } = [new(ComposerMode.Text,"Messaggio"),new(ComposerMode.Note,"Nota locale"),new(ComposerMode.Command,"Comando / codice"),new(ComposerMode.DiagnosticResult,"Risultato diagnostico")];
     public Choice<RepairStatus?>[] StatusFilters { get; } = [new(null,"Tutti gli stati"), .. Italian.Statuses.Select(c => new Choice<RepairStatus?>(c.Value,c.Label))];
@@ -126,8 +126,8 @@ public sealed partial class MainViewModel(IRepairRepository repository, IAttachm
     }
     public string PageDescription => Page switch
     {
-        "Analytics" => "Analytics completi non ancora disponibili. I contatori della Dashboard sono calcolati dal database locale.",
-        "Knowledge Base" => "Conoscenza ricercabile non ancora disponibile. Gli eventi e le evidenze conservano i riferimenti sorgente.",
+
+
         "Dispositivi" => "Aprire Hub / dispositivi per avviare il server, associare smartphone o PC alla lavorazione corrente e revocare sessioni. Per LAN occorrono HTTPS e fiducia certificati configurati esplicitamente.",
         "Impostazioni" => $"Directory dati effettiva:\n{DataDirectory}\n\nDatabase: techforge.db\nAllegati originali: Attachments / identificatore lavorazione\n\nConfigurazione: LocalData__DirectoryPath prima dell'avvio. Le chiavi AI sono protette solo su questo Hub. Server e browser disponibili da Hub / dispositivi; LAN richiede HTTPS configurato. Report PDF e backup cifrati non disponibili.",
         _ => ""
@@ -158,6 +158,9 @@ public sealed partial class MainViewModel(IRepairRepository repository, IAttachm
     partial void OnPageChanged(string value)
     {
         OnPropertyChanged(nameof(PageDescription));
+        if(value=="Importa conversazioni") _=LoadImportWorkspaceAsync();
+        if(value=="Intelligence") _=ReloadIntelligenceAsync();
+        if (value is "Analytics" or "Knowledge Base") { LabPageNumber=0; _=RefreshLaboratoryAsync(); }
         if (!changingPageAfterSave && value is "Conversazioni" or "Archivio") _ = RunAsync(async () =>
         {
             await ReloadAsync();
@@ -171,7 +174,7 @@ public sealed partial class MainViewModel(IRepairRepository repository, IAttachm
         if (synchronizingSelection) return;
         var generation = ++loadGeneration;
         if (SelectedCase is not null) drafts[SelectedCase.Id] = (Draft, ComposerMode);
-        SelectedCase = null; ClearDetails();
+        HistoricalCards=[]; PriorHistoricalSources=[]; HistoricalStatus=""; IncludeHistoricalNext=false; SelectedCase = null; ClearDetails();
         if (value is null) return;
         _ = RunAsync(async () =>
         {
@@ -191,6 +194,7 @@ public sealed partial class MainViewModel(IRepairRepository repository, IAttachm
     private async Task DisplayAsync(RepairCase? item)
     {
         if (SelectedCase is not null) drafts[SelectedCase.Id] = (Draft, ComposerMode);
+        if(SelectedCase?.Id!=item?.Id) { HistoricalCards=[]; PriorHistoricalSources=[]; HistoricalStatus=""; IncludeHistoricalNext=false; }
         ClearDetails(); SelectedCase = item;
         if (item is null) return;
         var restored = drafts.GetValueOrDefault(item.Id, ("", ComposerMode.Text));

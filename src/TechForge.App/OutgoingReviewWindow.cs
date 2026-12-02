@@ -18,6 +18,7 @@ public sealed class OutgoingReviewWindow : Window
             : "OpenAI API opzionale a consumo, separata da ChatGPT Plus. TechForge non applica tetti di prezzo USD a questo adapter.";
         form.Children.Add(new TextBlock{Text=$"Provider: {turn.Settings.Provider} ? Modello: {turn.Settings.Model}\n{policy}\nMemoria: {(turn.Settings.AutomaticMemory?turn.Settings.EffectiveMemoryModel:"disattivata")}.\n{turn.ProviderNotice}\nUn modello memoria solo testo non riceve immagini.\n{turn.BudgetNotice}\n\nPuoi modificare o rimuovere il testo prima dell'invio. I dati originali locali restano invariati. Il filtro testuale non oscura le immagini e non garantisce anonimizzazione completa.",Margin=new Thickness(0,0,0,12)});
         Add("Evidenze e storia selezionate (modificabili)","EvidenceText",300);Add("Messaggio corrente (modificabile)","UserText",120);
+        if(turn.HistoricalItems.Count>0) Add("Estratti tecnici storici (modificabili)","HistoricalText",180);
         var instructions=new Expander{Header="Istruzioni e preferenze effettivamente inviate",Margin=new Thickness(0,12,0,12),Content=new TextBox{Text=turn.Instructions,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=180,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};form.Children.Add(instructions);
         foreach(var image in turn.Images)
         {

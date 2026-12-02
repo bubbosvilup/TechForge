@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace TechForge.AI;
 
 public sealed record AiModel(string Id,string Name,bool Text,bool Vision,bool Structured,bool Reasoning,
-    IReadOnlyDictionary<string,decimal?> Pricing,int ContextLength,DateTimeOffset RetrievedAt,bool VariableRoute=false,IReadOnlyList<string>? Endpoints=null)
+    IReadOnlyDictionary<string,decimal?> Pricing,int ContextLength,DateTimeOffset RetrievedAt,bool VariableRoute=false,IReadOnlyList<string>? Endpoints=null,bool Tools=false)
 {
     public bool Free => Pricing.TryGetValue("prompt",out var prompt)&&prompt==0 && Pricing.TryGetValue("completion",out var completion)&&completion==0 && Pricing.Values.All(v=>v==0);
     public string PriceDisplay => string.Join(" · ",Pricing.Select(p=>$"{p.Key}: {(p.Value is {} v?(v*(p.Key is "prompt" or "completion" or "input_cache_read" or "input_cache_write"?1_000_000:1)).ToString("0.######",CultureInfo.InvariantCulture):"sconosciuto")} USD/{(p.Key is "prompt" or "completion" or "input_cache_read" or "input_cache_write"?"1M token":p.Key)}"));
@@ -42,7 +42,7 @@ public sealed class OpenRouterModelCatalog(HttpClient http) : IModelCatalogProvi
             string[] Modes(string field)=>m.TryGetProperty("architecture",out var a)&&a.TryGetProperty(field,out var values)?values.EnumerateArray().Select(v=>v.GetString()??"").ToArray():[];
             var parameters=m.TryGetProperty("supported_parameters",out var supported)?supported.EnumerateArray().Select(p=>p.GetString()).ToArray():[];
             var endpoints=m.TryGetProperty("endpoints",out var ep)&&ep.ValueKind==JsonValueKind.Array?ep.EnumerateArray().Select(e=>e.GetString()??"").ToArray():null;
-            result.Add(new(id,m.TryGetProperty("name",out var n)?n.GetString()??id:id,Modes("input_modalities").Contains("text")&&Modes("output_modalities").Contains("text"),Modes("input_modalities").Contains("image"),parameters.Contains("structured_outputs")&&parameters.Contains("response_format"),parameters.Contains("reasoning"),pricing,m.TryGetProperty("context_length",out var c)&&c.TryGetInt32(out var length)?length:0,fetched,id=="openrouter/free",endpoints));
+            result.Add(new(id,m.TryGetProperty("name",out var n)?n.GetString()??id:id,Modes("input_modalities").Contains("text")&&Modes("output_modalities").Contains("text"),Modes("input_modalities").Contains("image"),parameters.Contains("structured_outputs")&&parameters.Contains("response_format"),parameters.Contains("reasoning"),pricing,m.TryGetProperty("context_length",out var c)&&c.TryGetInt32(out var length)?length:0,fetched,id=="openrouter/free",endpoints,parameters.Contains("tools")));
         }
         // Documented virtual router may not appear in all catalog snapshots. Its capabilities are
         // selected by the service per request, and are not a promise of availability.
@@ -52,7 +52,7 @@ public sealed class OpenRouterModelCatalog(HttpClient http) : IModelCatalogProvi
     public static void ApplyCapabilities(AiSettings settings,IReadOnlyList<AiModel> models)
     {
         var conversation=Find(models,settings.Model);var memory=settings.AutomaticMemory?Find(models,settings.EffectiveMemoryModel):models.FirstOrDefault(m=>m.Id==settings.EffectiveMemoryModel)??conversation;
-        settings.ModelSupportsImages=conversation.Vision;settings.ModelSupportsStructuredOutputs=conversation.Structured;settings.ModelSupportsReasoning=conversation.Reasoning;
+        settings.ModelSupportsTools=conversation.Tools&&!conversation.VariableRoute&&SelectTransport(conversation,settings.OpenRouterTransport)=="ChatCompletions";settings.ModelSupportsImages=conversation.Vision;settings.ModelSupportsStructuredOutputs=conversation.Structured;settings.ModelSupportsReasoning=conversation.Reasoning;
         settings.MemorySupportsImages=memory.Vision;settings.MemorySupportsStructuredOutputs=memory.Structured;
     }
     public static AiModel Find(IReadOnlyList<AiModel> models,string id)=>models.SingleOrDefault(m=>m.Id==id)??throw new ProviderException("model","Il modello selezionato non è più nel catalogo. Selezionarlo esplicitamente; nessun fallback.");

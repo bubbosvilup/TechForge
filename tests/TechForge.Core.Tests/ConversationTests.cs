@@ -54,7 +54,7 @@ public sealed class ConversationTests : IDisposable
         {
             db.Open(); using var command = db.CreateCommand();
             command.CommandText = "UPDATE Records SET Payload=json_remove(Payload,'$.ContentType') WHERE Kind='Message'"; command.ExecuteNonQuery();
-            command.CommandText = "PRAGMA user_version"; Assert.Equal(2L,command.ExecuteScalar());
+            command.CommandText = "PRAGMA user_version"; Assert.Equal(5L,command.ExecuteScalar());
         }
         await Repository.InitializeAsync();
         var loaded = (await Repository.GetAsync(item.Id))!;

@@ -13,7 +13,7 @@
    <Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Conversazioni"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Archivio"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
   </Style>
   <Style x:Key="DashboardPage" TargetType="ScrollViewer"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Dashboard"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style>
-  <Style x:Key="OtherPage" TargetType="Border" BasedOn="{StaticResource Card}"><Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Conversazioni"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Archivio"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Dashboard"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+  <Style x:Key="OtherPage" TargetType="Border" BasedOn="{StaticResource Card}"><Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Conversazioni"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Archivio"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Dashboard"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Analytics"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Knowledge Base"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Intelligence"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Page}" Value="Importa conversazioni"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
   <Style x:Key="Composer" TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding SelectedCase}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger><DataTrigger Binding="{Binding SelectedCase.IsArchived}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style>
   <DataTemplate x:Key="CaseRow"><StackPanel Margin="0,2"><TextBlock Text="{Binding Case.Title}" FontWeight="SemiBold"/><TextBlock Text="{Binding Case.Reference}" FontSize="10" Foreground="{StaticResource Muted}" Margin="0,5,0,0"/><TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{StaticResource Muted}"/></StackPanel></DataTemplate>
   <DataTemplate DataType="{x:Type core:ConversationSegment}" x:Key="Segment">
@@ -93,12 +93,47 @@
      </Grid>
      <Border Grid.Column="1" Width="270" Style="{StaticResource Card}" Padding="16" Margin="18,0,0,0" Visibility="{Binding IsContextVisible,Converter={StaticResource VisibleWhenTrue}}"><DockPanel>
       <StackPanel DockPanel.Dock="Top"><TextBlock Text="Contesto tecnico" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="Memoria derivata dalle fonti con AI configurata. Le ipotesi e i conflitti restano distinti dai riscontri confermati." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,8,0,12"/><Button Content="Correggi contesto" Command="{Binding CorrectContextCommand}" Padding="10,6"/></StackPanel>
-      <Button DockPanel.Dock="Bottom" Content="Altri riscontri e riferimenti" Command="{Binding OpenDetailsCommand}" Margin="0,12,0,0" Padding="10,6"/>
+      <CheckBox DockPanel.Dock="Top" Content="Cerca precedenti al prossimo invio" IsChecked="{Binding IncludeHistoricalNext}"/><Expander DockPanel.Dock="Top" Header="{Binding HistoricalCards.Count,StringFormat=Precedenti storici ({0})}" Margin="0,5,0,8">
+ <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto"><StackPanel>
+  <Button Content="Cerca precedenti locali" Command="{Binding ShowHistoricalCommand}"/>
+  <TextBlock Text="{Binding HistoricalStatus}" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+  <ItemsControl ItemsSource="{Binding HistoricalCards}"><ItemsControl.ItemTemplate><DataTemplate>
+   <StackPanel>
+    <Button Content="{Binding Title}" Command="{Binding DataContext.OpenHistoricalCaseCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Reference}"/>
+    <TextBlock Text="{Binding Score,StringFormat='Pertinenza · {0}'}"/>
+    <ItemsControl ItemsSource="{Binding Reasons}"/>
+    <TextBlock Text="{Binding TechnicalExcerpt}" TextWrapping="Wrap"/>
+   </StackPanel>
+  </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+  <ItemsControl ItemsSource="{Binding PriorHistoricalSources}"><ItemsControl.ItemTemplate><DataTemplate>
+   <WrapPanel>
+    <Button Content="{Binding Alias,StringFormat='Fonte inviata · {0}'}" Command="{Binding DataContext.OpenHistoricalCaseCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+    <Button Content="{Binding Revision,StringFormat='Revisione {0}'}" Command="{Binding DataContext.ShowHistoricalRevisionCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+   </WrapPanel>
+  </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+ </StackPanel></ScrollViewer>
+</Expander><Button DockPanel.Dock="Bottom" Content="Altri riscontri e riferimenti" Command="{Binding OpenDetailsCommand}" Margin="0,12,0,0" Padding="10,6"/>
       <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel><TextBlock Text="{Binding Context}" FontSize="12"/><ItemsControl ItemsSource="{Binding MemoryItems}" Margin="0,14,0,0"><ItemsControl.ItemTemplate><DataTemplate><Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="0,12,0,8"><StackPanel><TextBlock Text="{Binding Kind,Converter={StaticResource ItalianLabel}}" FontWeight="SemiBold"/><TextBlock Text="{Binding Value}" Margin="0,5,0,5"/><TextBlock Text="{Binding Evidence,Converter={StaticResource ItalianLabel}}" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding State,Converter={StaticResource ItalianLabel}}" Foreground="#A7C6E5" FontSize="10"/><WrapPanel Margin="0,8,0,0"><Button Content="Fonti" Command="{Binding DataContext.ShowMemorySourcesCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="8,4"/><Button Content="Conferma / correggi" Command="{Binding DataContext.ReviewMemoryCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="8,4"/><Button Content="Scarta" Command="{Binding DataContext.RejectMemoryCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="8,4"/></WrapPanel></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></ScrollViewer>
      </DockPanel></Border>
     </Grid>
    </Grid>
    <ScrollViewer Grid.Row="1" Style="{StaticResource DashboardPage}" VerticalScrollBarVisibility="Auto"><StackPanel><TextBlock Text="Panoramica del laboratorio" FontSize="27" Margin="0,0,0,18"/><UniformGrid Columns="4"><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="ATTIVE" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.Active}" FontSize="32"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="DA DIAGNOSTICARE" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.AwaitingDiagnosis}" FontSize="32"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="IN ATTESA" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.Waiting}" FontSize="32"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="CONCLUSE" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock Text="{Binding Counts.Completed}" FontSize="32"/></StackPanel></Border></UniformGrid><TextBlock Text="Conteggi dal database locale. Conclusa non implica riparazione riuscita; archiviate escluse." Foreground="{StaticResource Muted}" Margin="0,0,0,20"/><TextBlock Text="Conversazioni aggiornate di recente" FontSize="18" Margin="0,0,0,16"/><ItemsControl ItemsSource="{Binding RecentCases}"><ItemsControl.ItemTemplate><DataTemplate><Button Command="{Binding DataContext.OpenConversationCommand,RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left"><ContentControl Content="{Binding}" ContentTemplate="{StaticResource CaseRow}"/></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></ScrollViewer>
+   <app:ConversationImportView Grid.Row="1">
+    <app:ConversationImportView.Style><Style TargetType="app:ConversationImportView"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+     <DataTrigger Binding="{Binding Page}" Value="Importa conversazioni"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+    </Style.Triggers></Style></app:ConversationImportView.Style>
+   </app:ConversationImportView>
+   <app:IntelligenceView Grid.Row="1">
+    <app:IntelligenceView.Style><Style TargetType="app:IntelligenceView"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+     <DataTrigger Binding="{Binding Page}" Value="Intelligence"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+    </Style.Triggers></Style></app:IntelligenceView.Style>
+   </app:IntelligenceView>
+   <app:LaboratoryView Grid.Row="1">
+    <app:LaboratoryView.Style><Style TargetType="app:LaboratoryView"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+     <DataTrigger Binding="{Binding Page}" Value="Analytics"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+     <DataTrigger Binding="{Binding Page}" Value="Knowledge Base"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+    </Style.Triggers></Style></app:LaboratoryView.Style>
+   </app:LaboratoryView>
    <Border Grid.Row="1" Style="{StaticResource OtherPage}"><StackPanel VerticalAlignment="Center" MaxWidth="640" HorizontalAlignment="Center"><TextBlock Text="{Binding Page}" FontSize="27" Margin="0,0,0,18"/><TextBlock Text="{Binding PageDescription}" Foreground="{StaticResource Muted}"/><Button Content="Configura provider AI" Command="{Binding ConfigureAiCommand}" Margin="0,18,0,0"/><Button Content="Apri directory dati" Command="{Binding OpenDataDirectoryCommand}" Margin="0,20,0,0"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Impostazioni"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style></Button></StackPanel></Border>
   </Grid>
  </Grid>

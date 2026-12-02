@@ -20,7 +20,7 @@ public sealed class PersistenceTests : IDisposable
         await repository.InitializeAsync();var second=await Start();Assert.Equal("Persisted",(await second.GetAsync(item.Id))!.Title);
         Assert.Equal(31,(await second.GetClassificationsAsync()).Count);
         using var db=new SqliteConnection($"Data Source={Path.Combine(root,"techforge.db")}");db.Open();
-        using var command=db.CreateCommand();command.CommandText="SELECT COUNT(*) FROM SchemaMigrations";Assert.Equal(2L,command.ExecuteScalar());
+        using var command=db.CreateCommand();command.CommandText="SELECT COUNT(*) FROM SchemaMigrations";Assert.Equal(5L,command.ExecuteScalar());
         Assert.False(Directory.Exists(Path.Combine(root,"Attachments")));Assert.False(Directory.Exists(Path.Combine(root,"Reports")));
     }
     [Fact] public async Task CasesAndEditsSurviveRepositoryInstances()

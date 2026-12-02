@@ -1,0 +1,49 @@
+﻿using System.Text.Json;
+using TechForge.Core;
+
+namespace TechForge.Workbench;
+
+internal interface IDiagnosticCollector
+{
+    DiagnosticPrivilege GetExecutionPrivilege();
+    Task<JsonElement> CollectAsync(string capability, CancellationToken token);
+}
+
+internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan? testTimeout = null)
+{
+    internal static JsonElement Empty { get; } = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
+
+    public async Task<DiagnosticSubmission> RunAsync(DiagnosticPermit permit, Guid caseId, Guid sessionId,
+        bool approved, CancellationToken cancellation)
+    {
+        var capability = DiagnosticRegistry.Require(permit.Operation);
+        var started = DateTimeOffset.UtcNow;
+        if (!approved || permit.CaseId != caseId || permit.SessionId != sessionId || permit.ExpiresAtUtc <= started)
+            throw new InvalidOperationException("Approvazione locale mancante o operazione non associata.");
+        using var limit = new CancellationTokenSource(testTimeout ?? TimeSpan.FromSeconds(capability.TimeoutSeconds));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation);
+        var state = DiagnosticExecutionState.Completed;
+        var output = Empty;
+        var privilege = DiagnosticPrivilege.Unknown;
+        try
+        {
+            linked.Token.ThrowIfCancellationRequested();
+            privilege = collector.GetExecutionPrivilege();
+            output = await collector.CollectAsync(capability.Id, linked.Token).WaitAsync(linked.Token);
+            if (!output.EnumerateObject().Any())
+                state = DiagnosticExecutionState.Unavailable;
+            DiagnosticRegistry.ValidateResult(permit, new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege));
+        }
+        catch (OperationCanceledException)
+        {
+            state = cancellation.IsCancellationRequested ? DiagnosticExecutionState.Cancelled : DiagnosticExecutionState.TimedOut;
+            output = Empty;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            state = DiagnosticExecutionState.Failed;
+            output = Empty;
+        }
+        return new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege);
+    }
+}

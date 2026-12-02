@@ -4,4 +4,13 @@
  <ItemGroup><ProjectReference Include="../../src/TechForge.Infrastructure/TechForge.Infrastructure.csproj" /></ItemGroup>
  <ItemGroup><ProjectReference Include="../../src/TechForge.AI/TechForge.AI.csproj" /></ItemGroup>
  <ItemGroup><ProjectReference Include="../../src/TechForge.Mobile/TechForge.Mobile.csproj" /></ItemGroup>
+ <ItemGroup>
+   <Compile Include="../../src/TechForge.Workbench/HubClient.cs" Link="Workbench/HubClient.cs" />
+   <Compile Include="../../src/TechForge.Workbench/DiagnosticRunner.cs" Link="Workbench/DiagnosticRunner.cs" />
+   <Compile Include="../../src/TechForge.Workbench/WindowsDiagnostics.cs" Link="Workbench/WindowsDiagnostics.cs" />
+ </ItemGroup>
+ <ItemGroup>
+   <Compile Include="../../src/TechForge.Workbench/ScreenshotSelection.cs" Link="Workbench/ScreenshotSelection.cs" />
+   <Compile Include="../../src/TechForge.Workbench/HubConnectionProfile.cs" Link="Workbench/HubConnectionProfile.cs" />
+ </ItemGroup>
 </Project>

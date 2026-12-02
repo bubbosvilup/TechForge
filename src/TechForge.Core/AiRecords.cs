@@ -29,6 +29,8 @@ public sealed class AiRun : Entity
 {
     public string? ResolvedModel { get; set; }
     public Guid RepairCaseId { get; init; }
+    public Guid? InvestigationId { get; init; }
+    public IReadOnlyList<HistoricalReference> HistoricalSources { get; init; } = [];
     public Guid TriggerMessageId { get; init; }
     public Guid AssistantMessageId { get; init; } = Guid.NewGuid();
     public string Provider { get; init; } = "";

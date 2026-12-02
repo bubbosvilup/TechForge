@@ -14,7 +14,7 @@ using TechForge.Mobile;
 using Xunit;
 namespace TechForge.Core.Tests;
 
-public sealed class HubNetworkingTests:IAsyncLifetime
+public sealed partial class HubNetworkingTests:IAsyncLifetime
 {
     private readonly string root=Path.Combine(Path.GetTempPath(),"TechForge.Network.Tests",Guid.NewGuid().ToString("N"));
     private readonly Clock clock=new();
@@ -50,6 +50,71 @@ public sealed class HubNetworkingTests:IAsyncLifetime
         using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());var id=json.RootElement.GetProperty("id").GetGuid();if(approve)sessions.Approve(id);
         using var session=await c.GetAsync("/api/session");using var data=JsonDocument.Parse(await session.Content.ReadAsStringAsync());c.DefaultRequestHeaders.Add("X-TechForge-CSRF",data.RootElement.GetProperty("csrf").GetString());return(c,id);
     }
+    [Fact]
+    public async Task DiagnosticsRequireCaseScopedApprovalAndPersistUnverifiedIdempotentEvidence()
+    {
+        var (client, session) = await Pair(DeviceProfile.Repair, first.Id);
+        var (other, _) = await Pair(DeviceProfile.Repair, first.Id);
+        var (technician, _) = await Pair();
+        var route = $"/api/cases/{first.Id}/diagnostics";
+        var operation = new DiagnosticSelection("system", 1, JsonSerializer.SerializeToElement(new { }));
+        using var forbidden = await technician.PostAsJsonAsync(route + "/approve", new DiagnosticApproval([operation], true));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        using var unapproved = await client.PostAsJsonAsync(route + "/approve", new DiagnosticApproval([operation], false));
+        Assert.Equal(HttpStatusCode.BadRequest, unapproved.StatusCode);
+        using var badVersion = await client.PostAsJsonAsync(route + "/capabilities", new[] { operation with { Version = 99 } });
+        Assert.Equal(HttpStatusCode.BadRequest, badVersion.StatusCode);
+        using var advertised = await client.PostAsJsonAsync(route + "/capabilities", new[] { operation });
+        Assert.Equal(HttpStatusCode.NoContent, advertised.StatusCode);
+        using var noProposal = await client.GetAsync(route + "/proposal");
+        Assert.Equal(HttpStatusCode.NoContent, noProposal.StatusCode);
+        using var approval = await client.PostAsJsonAsync(route + "/approve", new DiagnosticApproval([operation], true));
+        approval.EnsureSuccessStatusCode();
+        var permit = Assert.Single((await approval.Content.ReadFromJsonAsync<DiagnosticPermit[]>())!);
+        Assert.Equal(first.Id, permit.CaseId);
+        Assert.Equal(session, permit.SessionId);
+        var now = clock.GetUtcNow();
+        var output = JsonSerializer.SerializeToElement(new { Windows = new[] { new { Caption = "Synthetic Windows" } } });
+        var result = new DiagnosticSubmission(permit.Id, now, now, DiagnosticExecutionState.Completed, output, DiagnosticPrivilege.StandardUser);
+
+        using var crossCase = await client.PostAsJsonAsync($"/api/cases/{second.Id}/diagnostics/result", result);
+        Assert.Equal(HttpStatusCode.Forbidden, crossCase.StatusCode);
+        using var crossSession = await other.PostAsJsonAsync(route + "/result", result);
+        Assert.Equal(HttpStatusCode.Forbidden, crossSession.StatusCode);
+        using var saved = await client.PostAsJsonAsync(route + "/result", result);
+        saved.EnsureSuccessStatusCode();
+        using var replay = await client.PostAsJsonAsync(route + "/result", result);
+        replay.EnsureSuccessStatusCode();
+        using var changed = await client.PostAsJsonAsync(route + "/result", result with { CompletedAtUtc = now.AddSeconds(1) });
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+
+        var message = Assert.Single((await repository.GetAsync(first.Id))!.Messages);
+        Assert.Equal(permit.Id, message.Id);
+        Assert.Equal(ChatRole.System, message.Role);
+        Assert.Equal(MessageContentType.DiagnosticResult, message.ContentType);
+        Assert.Equal(EvidenceKind.UnverifiedObservation, message.Evidence);
+        Assert.Equal($"Workbench:{session}", message.Source);
+
+        var trigger = await Message(client, "Interpret the synthetic diagnosis evidence");
+        var review = await Prepare(client, trigger.Id);
+        Assert.Contains(message.Id.ToString(), review.EvidenceText);
+        Assert.Contains("Synthetic Windows", review.EvidenceText);
+
+        sessions.Revoke(session);
+        using var revoked = await client.PostAsJsonAsync(route + "/result", result);
+        Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
+    }
+    [Fact]
+    public async Task LaboratoryIntelligenceIsNotExposedToRepairSessions()
+    {
+        var (client, _) = await Pair(DeviceProfile.Repair, first.Id);
+        foreach(var route in new[]{"/api/analytics","/api/knowledge","/api/intelligence","/api/import","/api/historical","/api/laboratory","/api/cases"})
+        {
+            using var response = await client.GetAsync(route);
+            Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden);
+        }
+    }
+
     private async Task<ChatMessage> Message(HttpClient c,string text="Synthetic technician observation",Guid? submission=null)
     {
         using var r=await c.PostAsJsonAsync($"/api/cases/{first.Id}/messages",new MessageRequest(submission??Guid.NewGuid(),text));r.EnsureSuccessStatusCode();return(await r.Content.ReadFromJsonAsync<ChatMessage>())!;
@@ -81,7 +146,7 @@ public sealed class HubNetworkingTests:IAsyncLifetime
     {
         var grant=sessions.CreateGrant(DeviceProfile.Technician,null);clock.Advance(TimeSpan.FromMinutes(3));
         using var expired=await anonymous.PostAsJsonAsync("/api/pair",new PairRequest(grant.Code,"Expired"));Assert.Equal(HttpStatusCode.Forbidden,expired.StatusCode);
-        var(c,_)=await Pair(DeviceProfile.Repair,first.Id);clock.Advance(TimeSpan.FromHours(2));using var request=await c.GetAsync($"/api/cases/{first.Id}");Assert.Equal(HttpStatusCode.Unauthorized,request.StatusCode);
+        var(c,_)=await Pair(DeviceProfile.Repair,first.Id);clock.Advance(TimeSpan.FromHours(5));using var request=await c.GetAsync($"/api/cases/{first.Id}");Assert.Equal(HttpStatusCode.Unauthorized,request.StatusCode);
     }
     [Fact] public async Task PairingAttemptsAreRateLimited()
     {
@@ -207,6 +272,74 @@ public sealed class HubNetworkingTests:IAsyncLifetime
         var(c,id)=await Pair();provider.Wait=true;var review=await Prepare(c,(await Message(c)).Id);using var start=await c.PostAsJsonAsync($"/api/cases/{first.Id}/ai/approve",Approve(review));start.EnsureSuccessStatusCode();await provider.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
         sessions.Revoke(id);await Wait(async()=> (await database.ListAsync()).Any(r=>r.Status==AiRunStatus.Cancelled));
     }
+    [Fact]
+    public async Task WorkbenchProposalNeedsOutgoingConsentAndLocalApprovalInTheOriginatingSession()
+    {
+        await server.StopAsync();
+        var posts = 0;
+        using var http = new HttpClient(new RouterHandler(request =>
+        {
+            if (request.Method == HttpMethod.Get)
+                return new(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(OpenRouterTests.Catalog.Replace("\"reasoning\"]", "\"reasoning\",\"tools\"]"),
+                        Encoding.UTF8, "application/json")
+                };
+            Interlocked.Increment(ref posts);
+            return new(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_synthetic","type":"function","function":{"name":"propose_workbench_diagnostics","arguments":"{\"capabilities\":[\"system\"]}"}}]},"finish_reason":"tool_calls"}]}
+
+                    data: [DONE]
+
+
+                    """, Encoding.UTF8, "text/event-stream")
+            };
+        }));
+        await configuration.SaveCredentialAsync("OpenRouter", "synthetic-router-key");
+        var settings = new AiSettings { Model = "vendor/model", AutomaticMemory = false };
+        await configuration.SaveAsync(settings);
+        engine = new(repository, database, configuration, [new OpenRouterProvider(http)], new(repository, attachments));
+        server = new(repository, attachments, engine, sessions, events, clock);
+        await server.StartAsync(options);
+
+        var (client, _) = await Pair(DeviceProfile.Repair, first.Id);
+        var (other, _) = await Pair(DeviceProfile.Repair, first.Id);
+        var route = $"/api/cases/{first.Id}";
+        var operation = new DiagnosticSelection("system", 1, JsonSerializer.SerializeToElement(new { }));
+        using var advertised = await client.PostAsJsonAsync(route + "/diagnostics/capabilities", new[] { operation });
+        advertised.EnsureSuccessStatusCode();
+        var trigger = await Message(client);
+        using var noConsent = await client.PostAsJsonAsync(route + "/ai/prepare", new PrepareRequest(trigger.Id, []));
+        Assert.Equal(HttpStatusCode.Conflict, noConsent.StatusCode);
+        Assert.Equal(0, posts);
+        settings.ExternalConsent = true;
+        await configuration.SaveAsync(settings);
+        var review = await Prepare(client, trigger.Id);
+        Assert.Contains("system v1", review.Instructions);
+        Assert.Equal(0, posts);
+        using var approved = await client.PostAsJsonAsync(route + "/ai/approve", Approve(review));
+        approved.EnsureSuccessStatusCode();
+        await Wait(async () =>
+        {
+            using var response = await client.GetAsync(route + "/diagnostics/proposal");
+            return response.StatusCode == HttpStatusCode.OK;
+        });
+        var proposal = (await client.GetFromJsonAsync<DiagnosticProposal>(route + "/diagnostics/proposal"))!;
+        Assert.Equal("system", Assert.Single(proposal.Operations).Id);
+        using var invisible = await other.GetAsync(route + "/diagnostics/proposal");
+        Assert.Equal(HttpStatusCode.NoContent, invisible.StatusCode);
+        using var stolen = await other.PostAsJsonAsync(route + "/diagnostics/approve", new DiagnosticApproval([operation], true, proposal.RunId));
+        Assert.Equal(HttpStatusCode.Conflict, stolen.StatusCode);
+        using var declined = await client.PostAsJsonAsync(route + "/diagnostics/approve", new DiagnosticApproval([operation], false, proposal.RunId));
+        Assert.Equal(HttpStatusCode.BadRequest, declined.StatusCode);
+        using var localApproval = await client.PostAsJsonAsync(route + "/diagnostics/approve", new DiagnosticApproval([operation], true, proposal.RunId));
+        localApproval.EnsureSuccessStatusCode();
+        Assert.Equal(proposal.RunId, Assert.Single((await localApproval.Content.ReadFromJsonAsync<DiagnosticPermit[]>())!).ProposalRunId);
+        Assert.Equal(1, posts);
+        Assert.DoesNotContain((await repository.GetAsync(first.Id))!.Messages, x => x.ContentType == MessageContentType.DiagnosticResult);
+    }
     [Fact] public async Task WebCannotBypassConsentOrImageApprovalOrPricePolicy()
     {
         var(c,_)=await Pair();var message=await Message(c);var s=await configuration.LoadAsync();s.ExternalConsent=false;await configuration.SaveAsync(s);
@@ -247,10 +380,10 @@ public sealed class HubNetworkingTests:IAsyncLifetime
     private sealed class Store:IProtectedConfigurationStore{private string? value;public Task<string?> ReadAsync(CancellationToken token=default)=>Task.FromResult(value);public Task WriteAsync(string content,CancellationToken token=default){value=content;return Task.CompletedTask;}}
     private sealed class FakeAi:IAiProvider
     {
-        public string Id=>"OpenAI";public int Calls;public bool Wait;public TaskCompletionSource Started { get; }=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string Id=>"OpenAI";public int Calls;public bool Wait;public string Reply="Synthetic response";public TaskCompletionSource Started { get; }=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ProviderCapabilities Capabilities(AiSettings s)=>new(true,true,false,false,false);
         public Task<string> TestConnectionAsync(AiSettings s,string key,CancellationToken token=default)=>Task.FromResult("synthetic");
         public async IAsyncEnumerable<ProviderEvent> StreamAsync(ProviderRequest request,string key,[EnumeratorCancellation]CancellationToken token=default)
-        {Interlocked.Increment(ref Calls);yield return new("Synthetic response");Started.TrySetResult();if(Wait)await Task.Delay(Timeout.Infinite,token);yield return new(Terminal:true,Complete:true,Usage:new(5,3,0));}
+        {Interlocked.Increment(ref Calls);yield return new(Reply);Started.TrySetResult();if(Wait)await Task.Delay(Timeout.Infinite,token);yield return new(Terminal:true,Complete:true,Usage:new(5,3,0));}
     }
 }

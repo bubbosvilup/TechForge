@@ -7,6 +7,7 @@ public sealed class HubNetworkOptions
 {
     public string BindAddress { get; set; }="127.0.0.1";
     public int Port { get; set; }=8787;
+    public int RepairSessionMinutes { get; set; }=240;
     public bool EnableLan { get; set; }
     public string HostName { get; set; }="127.0.0.1";
     public string CertificateThumbprint { get; set; }="";

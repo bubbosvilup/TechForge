@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using TechForge.AI;
+using TechForge.Core;
 using Xunit;
 namespace TechForge.Core.Tests;
 
@@ -125,6 +126,83 @@ public sealed class OpenRouterTests
         var provider=new OpenRouterProvider(new HttpClient(new Handler(r=>Task.FromResult(r.Method==HttpMethod.Get?Json(Catalog):Sse("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"},\"finish_reason\":\"stop\"}]}\n\n")))));
         await Assert.ThrowsAsync<ProviderException>(async()=>{await foreach(var _ in provider.StreamAsync(Request(),"synthetic-key")){};});
     }
+    [Theory]
+    [InlineData("system", true)]
+    [InlineData("unknown", false)]
+    public async Task DiagnosticToolCallIsParsedOnlyAfterTerminalConfirmation(string id, bool valid)
+    {
+        var posts = 0;
+        var catalog = Catalog.Replace("\"reasoning\"]", "\"reasoning\",\"tools\"]");
+        var first = JsonSerializer.Serialize(new
+        {
+            choices = new[] { new { delta = new { tool_calls = new[] { new { index = 0, id = "call_synthetic", type = "function",
+                function = new { name = "propose_workbench_diagnostics", arguments = "{\"capabilities\":[" } } } } } }
+        });
+        var second = JsonSerializer.Serialize(new
+        {
+            choices = new[] { new { delta = new { tool_calls = new[] { new { index = 0,
+                function = new { arguments = "\"" + id + "\"]}" } } } }, finish_reason = "tool_calls" } }
+        });
+        var provider = new OpenRouterProvider(new HttpClient(new Handler(async r =>
+        {
+            if (r.Method == HttpMethod.Get)
+                return Json(catalog);
+            posts++;
+            using var request = JsonDocument.Parse(await r.Content!.ReadAsStringAsync());
+            var root = request.RootElement;
+            Assert.Equal("propose_workbench_diagnostics", root.GetProperty("tools")[0].GetProperty("function").GetProperty("name").GetString());
+            var policy = root.GetProperty("provider");
+            Assert.Equal("deny", policy.GetProperty("data_collection").GetString());
+            Assert.Equal(0, policy.GetProperty("max_price").GetProperty("request").GetDecimal());
+            Assert.False(policy.GetProperty("allow_fallbacks").GetBoolean());
+            return Sse($"data: {first}\n\ndata: {second}\n\ndata: [DONE]");
+        })));
+        var input = Request() with { DiagnosticCapabilities = [DiagnosticRegistry.Available[0]] };
+        ProviderEvent? terminal = null;
+        async Task Consume()
+        {
+            await foreach (var e in provider.StreamAsync(input, "synthetic-key"))
+                terminal = e;
+        }
+
+        if (valid)
+        {
+            await Consume();
+            Assert.True(terminal!.Complete);
+            Assert.Equal("system", Assert.Single(terminal.DiagnosticProposals!).Id);
+        }
+        else
+            Assert.Equal("tool", (await Assert.ThrowsAsync<ProviderException>(Consume)).Code);
+        Assert.Equal(1, posts);
+    }
+
+    [Fact]
+    public async Task ToolsRequireFreshModelSupportWhileOrdinaryChatStillWorks()
+    {
+        var posts = 0;
+        var provider = new OpenRouterProvider(new HttpClient(new Handler(async r =>
+        {
+            if (r.Method == HttpMethod.Get)
+                return Json(Catalog);
+            posts++;
+            using var request = JsonDocument.Parse(await r.Content!.ReadAsStringAsync());
+            Assert.False(request.RootElement.TryGetProperty("tools", out _));
+            return Sse("data: {\"choices\":[{\"delta\":{\"content\":\"Synthetic\",\"tool_calls\":[]},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]");
+        })));
+        var error = await Assert.ThrowsAsync<ProviderException>(async () =>
+        {
+            await foreach (var _ in provider.StreamAsync(Request() with { DiagnosticCapabilities = [DiagnosticRegistry.Available[0]] }, "synthetic-key")) { }
+        });
+        Assert.Equal("capability", error.Code);
+        Assert.Equal(0, posts);
+        var events = new List<ProviderEvent>();
+        await foreach (var e in provider.StreamAsync(Request(), "synthetic-key"))
+            events.Add(e);
+        Assert.True(events[^1].Complete);
+        Assert.Null(events[^1].DiagnosticProposals);
+        Assert.Equal(1, posts);
+    }
+
     private static HttpResponseMessage Json(string body)=>new(HttpStatusCode.OK){Content=new StringContent(body,Encoding.UTF8,"application/json")};
     private static HttpResponseMessage Sse(string body)=>new(HttpStatusCode.OK){Content=new StringContent(body.Replace("\r\n","\n").TrimEnd()+"\n\n",Encoding.UTF8,"text/event-stream")};
     private sealed class Handler(Func<HttpRequestMessage,Task<HttpResponseMessage>> send):HttpMessageHandler

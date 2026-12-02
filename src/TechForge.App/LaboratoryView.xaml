@@ -1,0 +1,134 @@
+﻿<UserControl x:Class="TechForge.App.LaboratoryView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="clr-namespace:TechForge.App">
+ <UserControl.Resources>
+  <BooleanToVisibilityConverter x:Key="Visible"/>
+  <app:ItalianLabelConverter x:Key="ItalianLabel"/>
+  <Style x:Key="AnalyticsOnly" TargetType="StackPanel">
+   <Setter Property="Visibility" Value="Collapsed"/>
+   <Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Analytics"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+  </Style>
+  <Style x:Key="KnowledgeOnly" TargetType="StackPanel">
+   <Setter Property="Visibility" Value="Collapsed"/>
+   <Style.Triggers><DataTrigger Binding="{Binding Page}" Value="Knowledge Base"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+  </Style>
+ </UserControl.Resources>
+ <DockPanel>
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock Text="{Binding Page}" FontSize="26" Margin="0,0,0,12"/>
+   <WrapPanel>
+    <StackPanel Margin="0,0,12,8" Width="220"><TextBlock Text="Ricerca tecnica"/><TextBox Text="{Binding LabSearch,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ricerca tecnica" MaxLength="256"/></StackPanel>
+    <StackPanel Margin="0,0,12,8" Width="180"><TextBlock Text="Sintomo segnalato"/><TextBox Text="{Binding LabSymptom,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Sintomo segnalato" MaxLength="256"/></StackPanel>
+    <StackPanel Margin="0,0,12,8" Width="115"><TextBlock Text="Ricevute dal (UTC)"/><DatePicker SelectedDate="{Binding LabFrom}" AutomationProperties.Name="Data iniziale UTC"/></StackPanel>
+    <StackPanel Margin="0,0,12,8" Width="115"><TextBlock Text="Al (incluso)"/><DatePicker SelectedDate="{Binding LabThrough}" AutomationProperties.Name="Data finale UTC"/></StackPanel>
+    <Button Content="_Cerca" Command="{Binding SearchLaboratoryCommand}" VerticalAlignment="Center"/>
+    <Button Content="Azzera filtri" Command="{Binding ResetLaboratoryCommand}" VerticalAlignment="Center"/>
+   </WrapPanel>
+   <ItemsControl ItemsSource="{Binding LabFilters}">
+    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate><DataTemplate>
+     <Button Content="{Binding Label,StringFormat='Togli · {0}'}" Command="{Binding DataContext.RemoveLabFilterCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+    </DataTemplate></ItemsControl.ItemTemplate>
+   </ItemsControl>
+   <WrapPanel Margin="0,6">
+    <TextBlock Text="{Binding LabStatus}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+    <Button Content="Precedente" Command="{Binding PreviousLabPageCommand}" IsEnabled="{Binding LabCanPrevious}"/>
+    <Button Content="Successiva" Command="{Binding NextLabPageCommand}" IsEnabled="{Binding LabCanNext}"/>
+   </WrapPanel>
+  </StackPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <StackPanel>
+    <StackPanel Style="{StaticResource AnalyticsOnly}">
+     <ItemsControl ItemsSource="{Binding LabMetrics}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate>
+       <Border Style="{StaticResource Card}" Margin="0,0,8,8" Width="223" Padding="9">
+        <StackPanel>
+         <Button Command="{Binding DataContext.SelectLabMetricCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left">
+          <StackPanel><TextBlock Text="{Binding Metric.Label}" TextWrapping="Wrap" FontWeight="SemiBold"/><TextBlock Text="{Binding Value}" FontSize="22"/></StackPanel>
+         </Button>
+         <TextBlock Text="{Binding Metric.Definition}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11"/>
+         <Button Content="Casi nel denominatore" Command="{Binding DataContext.SelectLabDenominatorCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Style.Triggers><DataTrigger Binding="{Binding Denominator}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style>
+         </Button>
+        </StackPanel>
+       </Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+    <Border Style="{StaticResource Card}" Margin="0,8,0,8">
+     <StackPanel>
+      <ComboBox ItemsSource="{Binding LabDimensions}" SelectedItem="{Binding SelectedLabDimension}" DisplayMemberPath="Label" AutomationProperties.Name="Dimensione del grafico e del filtro" HorizontalAlignment="Left" MinWidth="240"/>
+      <TextBlock Text="Seleziona una barra per filtrare. Una lavorazione può comparire in più categorie." Foreground="{StaticResource Muted}" Margin="0,6" TextWrapping="Wrap"/>
+      <ItemsControl ItemsSource="{Binding LabBars}">
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <Button Command="{Binding DataContext.SelectLabBucketCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" HorizontalContentAlignment="Stretch">
+         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+          <ProgressBar Grid.Column="1" Height="9" Minimum="0" Maximum="{Binding Maximum,Mode=OneWay}" Value="{Binding Bucket.Cases,Mode=OneWay}" Margin="0,0,10,0" IsHitTestVisible="False"/>
+          <TextBlock Grid.Column="2"><Run Text="{Binding Bucket.Cases,Mode=OneWay}"/><Run Text=" casi · "/><Run Text="{Binding Bucket.Occurrences,Mode=OneWay}"/><Run Text=" occ."/></TextBlock>
+         </Grid>
+        </Button>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </StackPanel>
+    </Border>
+    <StackPanel Style="{StaticResource AnalyticsOnly}">
+     <TextBlock Text="Lavorazioni corrispondenti" FontSize="18" Margin="0,8"/>
+     <ItemsControl ItemsSource="{Binding LabCases}">
+      <ItemsControl.ItemTemplate><DataTemplate>
+       <Button Command="{Binding DataContext.OpenLabCaseCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left">
+        <StackPanel><TextBlock Text="{Binding Title}" TextWrapping="Wrap"/><TextBlock Text="{Binding Reference}" Foreground="{StaticResource Muted}"/></StackPanel>
+       </Button>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+    <StackPanel Style="{StaticResource KnowledgeOnly}">
+     <Expander Header="Ricorrenze con esito verificato" Margin="0,6">
+      <StackPanel>
+       <TextBlock Text="Casi distinti con lo stesso dispositivo, riscontro, tipo di intervento ed esito. Apri i casi per confrontare le fonti." TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+       <ItemsControl ItemsSource="{Binding LabPatterns}">
+        <ItemsControl.ItemTemplate><DataTemplate>
+         <Button Command="{Binding DataContext.OpenLabPatternCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left">
+          <StackPanel>
+           <TextBlock Text="{Binding Label}" TextWrapping="Wrap"/>
+           <TextBlock><Run Text="{Binding Outcome,Mode=OneWay,Converter={StaticResource ItalianLabel}}"/><Run Text=" · "/><Run Text="{Binding Cases,Mode=OneWay}"/><Run Text=" casi"/></TextBlock>
+          </StackPanel>
+         </Button>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </StackPanel>
+     </Expander>
+     <TextBlock Text="Esperienze documentate" FontSize="18" Margin="0,8"/>
+     <ListBox ItemsSource="{Binding LabKnowledge}" SelectedItem="{Binding SelectedLabKnowledge}" MaxHeight="270" AutomationProperties.Name="Schede di conoscenza">
+      <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="5"><TextBlock Text="{Binding Title}" TextWrapping="Wrap"/><TextBlock Foreground="{StaticResource Muted}"><Run Text="{Binding Reference,Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding VerificationLabel,Mode=OneWay}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate>
+     </ListBox>
+     <ContentControl Content="{Binding SelectedLabKnowledge}">
+      <ContentControl.ContentTemplate><DataTemplate>
+       <Expander IsExpanded="True" Header="{Binding Reference,StringFormat='Sintesi e fonti · {0}'}" Margin="0,12,0,0">
+        <StackPanel>
+         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,8"/>
+         <TextBlock Text="{Binding SourceCaseCount,StringFormat='Casi indipendenti · {0}'}"/>
+         <TextBlock Text="{Binding Revision,StringFormat='Revisione · {0}'}"/>
+         <WrapPanel>
+          <Button Content="Apri conversazione" Command="{Binding DataContext.OpenKnowledgeCaseCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+          <Button Content="Correggi sintesi" Command="{Binding DataContext.EditLabKnowledgeCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+          <Button Content="Scarta scheda" Command="{Binding DataContext.RejectLabKnowledgeCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+          <Button Content="Revisioni" Command="{Binding DataContext.ShowLabKnowledgeHistoryCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+         </WrapPanel>
+         <ItemsControl ItemsSource="{Binding Sources}">
+          <ItemsControl.ItemTemplate><DataTemplate>
+           <Button Command="{Binding DataContext.InspectKnowledgeSourceCommand,RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" HorizontalContentAlignment="Left">
+            <TextBlock><Run Text="{Binding Kind,Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Id,Mode=OneWay}"/></TextBlock>
+           </Button>
+          </DataTemplate></ItemsControl.ItemTemplate>
+         </ItemsControl>
+        </StackPanel>
+       </Expander>
+      </DataTemplate></ContentControl.ContentTemplate>
+     </ContentControl>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</UserControl>

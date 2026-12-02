@@ -28,6 +28,7 @@ public sealed class ItalianLabelConverter : IValueConverter
         MessageKind.TechnicalNote => "Nota tecnica · osservazione da verificare",
         MessageKind.UserMessage => "Messaggio utente", MessageKind.AssistantMessage => "Messaggio assistente", MessageKind.ImportedMessage => "Messaggio importato",
         DiagnosticResult result => Italian.Results.First(c=>c.Value==result).Label,
+        RepairOutcome outcome => Italian.Outcomes.First(c=>c.Value==outcome).Label,
         EvidenceConfidence confidence => Italian.Confidence.First(c=>c.Value==confidence).Label,
         EvidenceKind evidence => Italian.Evidence.First(c=>c.Value==evidence).Label,
         VerificationStatus verification => Italian.Verification.First(c=>c.Value==verification).Label,
@@ -49,7 +50,7 @@ public sealed class CaseEdit(RepairCase item)
 public sealed class EditorWindow : Window
 {
     private bool saving;
-    public EditorWindow(string title, object draft, IEnumerable<Field> fields, Func<Task> save, double height = 780, string saveLabel = "Salva")
+    public EditorWindow(string title, object draft, IEnumerable<Field> fields, Func<Task> save, double height = 780, string saveLabel = "Salva", string? description = null)
     {
         Title = title; Width = height < 450 ? 580 : 740; Height = height; MinWidth = 540; MinHeight = Math.Min(450, height);
         Owner = Application.Current.MainWindow; WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -61,6 +62,7 @@ public sealed class EditorWindow : Window
         DockPanel.SetDock(error, Dock.Bottom); root.Children.Add(error);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto }; root.Children.Add(scroll);
         var form = new StackPanel(); scroll.Content = form;
+        if(description is not null) form.Children.Add(new TextBlock{Text=description,TextWrapping=TextWrapping.Wrap});
         var controls = new List<Control>();
         foreach (var field in fields)
         {

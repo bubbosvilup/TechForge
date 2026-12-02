@@ -27,7 +27,7 @@ WPF checks used a separate temporary root: existing conversations/images display
 
 Capabilities are explicitly declared by model; the catalog test is not a complete feature/credit test. Character budgeting is not exact provider tokenization. Only PNG/JPEG ingestion, basic Markdown and text redaction are included; no built-in pixel redaction. Conservative image-only memory proposals require review, and rich diagnostic/intervention/hardware extraction can remain typed memory rather than automatically populating forms. Partial checkpoint recovery may omit the last sub-second of output.
 
-Embedded Hub/pairing/shared Capture and browser Workbench are implemented through the existing Mobile boundary. No portable Workbench executable, remote shell/command execution, persistent customer-device agent, embeddings, complete analytics, PDF reports, encrypted backups, stopwatch or time tracking is implemented. Credentials remain only on Hub.
+Embedded Hub pairing, shared Capture/browser Workbench and portable Windows Workbench use the same Mobile boundary. Workbench supports case-scoped conversation and locally approved read-only diagnostics. Credentials remain only on Hub. [Portable acceptance](WORKBENCH.md).
 
 ## Provider strategy correction
 

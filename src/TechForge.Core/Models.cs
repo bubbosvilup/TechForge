@@ -26,6 +26,10 @@ public sealed class RepairCase : Entity
     public string Title { get; set; } = "Nuova lavorazione";
     public string Reference { get; set; } = "";
     public bool IsTitleProvisional { get; set; }
+    public bool CreatedByImport { get; init; }
+    public DateTimeOffset? ConfirmedReceiptAtUtc { get; init; }
+    public DateTimeOffset? ImportedRepairAtUtc { get; init; }
+    public DateTimeOffset? ImportedOutcomeAtUtc { get; init; }
     public string OriginalWorkOrderReference { get; set; } = "";
     public string Manufacturer { get; set; } = "";
     public string Model { get; set; } = "";
@@ -47,6 +51,7 @@ public sealed class RepairCase : Entity
     [JsonInclude] public RepairStatus Status { get; private set; } = RepairStatus.AwaitingDiagnosis;
     public RepairPriority Priority { get; set; } = RepairPriority.Normal;
     [JsonInclude] public DateTimeOffset? CompletedAtUtc { get; private set; }
+    public DiagnosticInvestigation? Investigation { get; set; }
     public List<DiagnosticHypothesis> Hypotheses { get; set; } = [];
     public List<DiagnosticTest> Tests { get; set; } = [];
     public List<ChatMessage> Messages { get; set; } = [];
@@ -122,6 +127,7 @@ public sealed class DiagnosticHypothesis : Entity
 }
 public sealed class ChatMessage : Entity
 {
+    public ImportedProvenance? Imported { get; init; }
     public MessageCompletion Completion { get; init; }
     public Guid? AiRequestId { get; init; }
     public string Provider { get; init; } = "";

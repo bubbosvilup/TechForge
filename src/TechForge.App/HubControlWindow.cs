@@ -18,7 +18,7 @@ public sealed class HubControlWindow:Window
         var scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto};root.Children.Add(scroll);var form=new StackPanel();scroll.Content=form;
         var settings=new StackPanel();form.Children.Add(settings);
         settings.Children.Add(new TextBlock{Text="Predefinito: solo loopback HTTP per verifiche sullo stesso Hub. Per smartphone/PC cliente: abilita LAN con un IP privato locale e un certificato HTTPS attendibile per il nome configurato. Nessuna modifica automatica di firewall o fiducia certificati.",Margin=new Thickness(0,0,0,10)});
-        Text("BindAddress","IP dell'interfaccia (non wildcard)");Text("Port","Porta");Text("HostName","Nome DNS / IPv4 per HTTPS (deve risolvere verso IP scelto)");
+        Text("BindAddress","IP dell'interfaccia (non wildcard)");Text("Port","Porta");Text("RepairSessionMinutes","Durata sessione PC in minuti (30–480)");Text("HostName","Nome DNS / IPv4 per HTTPS (deve risolvere verso IP scelto)");
         Check("EnableLan","Abilita esplicitamente la LAN HTTPS");Text("CertificateThumbprint","Thumbprint certificato server in Personal / My (con chiave privata)");Check("CertificateInLocalMachine","Certificato nello store LocalMachine (altrimenti CurrentUser)");
         var pairing=new WrapPanel{Margin=new Thickness(0,18,0,8)};var technician=new Button{Content="Associa dispositivo tecnico"};var repair=new Button{Content="Associa PC alla lavorazione corrente"};pairing.Children.Add(technician);pairing.Children.Add(repair);form.Children.Add(pairing);
         var grantText=new TextBlock{Margin=new Thickness(0,8,0,8),TextWrapping=TextWrapping.Wrap};form.Children.Add(grantText);var qr=new Image{Height=220,Width=220,HorizontalAlignment=HorizontalAlignment.Left};form.Children.Add(qr);
@@ -48,7 +48,7 @@ public sealed class HubControlWindow:Window
         technician.Click+=(_,_)=>Pair(DeviceProfile.Technician);repair.Click+=(_,_)=>Pair(DeviceProfile.Repair);
         void Pair(DeviceProfile profile)
         {
-            try{grant=sessions.CreateGrant(profile,selectedCase());grantText.Text=$"Codice una tantum: {string.Join("-",Enumerable.Range(0,5).Select(i=>grant.Code.Substring(i*4,4)))}\nScade {grant.ExpiresAt.ToLocalTime():T}. Profilo {profile}. Dopo l'inserimento, approvare il dispositivo qui sotto.";
+            try{grant=sessions.CreateGrant(profile,selectedCase(),options.RepairSessionMinutes);grantText.Text=$"Codice una tantum: {string.Join("-",Enumerable.Range(0,5).Select(i=>grant.Code.Substring(i*4,4)))}\nScade {grant.ExpiresAt.ToLocalTime():T}. Profilo {profile}. Dopo l'inserimento, approvare il dispositivo qui sotto.";
                 using var generator=new QRCodeGenerator();using var data=generator.CreateQrCode(server.Endpoint+"/#pair="+grant.Code,QRCodeGenerator.ECCLevel.Q);using var code=new PngByteQRCode(data);using var stream=new System.IO.MemoryStream(code.GetGraphic(6));
                 var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();qr.Source=bitmap;
             }catch(Exception ex){problem.Text=ex.Message;}

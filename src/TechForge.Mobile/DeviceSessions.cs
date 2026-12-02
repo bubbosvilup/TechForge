@@ -4,7 +4,7 @@ using TechForge.Core;
 namespace TechForge.Mobile;
 
 public enum DeviceProfile { Technician, Repair }
-public sealed record PairingGrant(string Code,DateTimeOffset ExpiresAt,DeviceProfile Profile,Guid? CaseId);
+public sealed record PairingGrant(string Code,DateTimeOffset ExpiresAt,DeviceProfile Profile,Guid? CaseId,int RepairMinutes=240);
 public sealed class DeviceSession
 {
     public Guid Id { get; }=Guid.NewGuid();
@@ -12,10 +12,14 @@ public sealed class DeviceSession
     public required string Address { get; init; }
     public required DeviceProfile Profile { get; init; }
     public Guid? CaseId { get; init; }
+    internal bool IsWorkbench { get; init; }
     public required string Csrf { get; init; }
     public DateTimeOffset ExpiresAt { get; internal set; }
     public bool Approved { get; internal set; }
+    internal int RepairMinutes { get; init; }
     public bool Revoked { get; internal set; }
+    internal DiagnosticSelection[] AdvertisedDiagnostics { get; set; } = [];
+    internal DiagnosticProposal? DiagnosticProposal { get; set; }
     internal CancellationTokenSource Lifetime { get; }=new();
     public CancellationToken Cancellation=>Lifetime.Token;
 }
@@ -30,24 +34,26 @@ public sealed class DeviceSessions(TimeProvider? time=null) : IDisposable
     private readonly Dictionary<string,DeviceSession> sessions=[];
     public event Action? Changed;
     private DateTimeOffset Now=>clock.GetUtcNow();
-    public PairingGrant CreateGrant(DeviceProfile profile,Guid? caseId)
+    public PairingGrant CreateGrant(DeviceProfile profile,Guid? caseId,int repairMinutes=240)
     {
-        if(!Enum.IsDefined(profile)||profile==DeviceProfile.Repair&&(caseId is null||caseId==Guid.Empty))throw new ArgumentException("Selezionare la lavorazione per il dispositivo in riparazione.");
+        if(repairMinutes is <30 or >480 || !Enum.IsDefined(profile)||profile==DeviceProfile.Repair&&(caseId is null||caseId==Guid.Empty))throw new ArgumentException("Selezionare la lavorazione per il dispositivo in riparazione.");
         lock(gate)
         {
             Prune();if(grants.Count>=16)throw new HubAccessException(429,"Troppi codici attivi. Attendere la scadenza.");
             // 80 random bits, human-readable hex. Not a reusable session credential.
-            var code=Convert.ToHexString(RandomNumberGenerator.GetBytes(10));var grant=new PairingGrant(code,Now.AddMinutes(2),profile,profile==DeviceProfile.Repair?caseId:null);grants.Add(Hash(code),grant);return grant;
+            var code=Convert.ToHexString(RandomNumberGenerator.GetBytes(10));var grant=new PairingGrant(code,Now.AddMinutes(2),profile,profile==DeviceProfile.Repair?caseId:null,repairMinutes);grants.Add(Hash(code),grant);return grant;
         }
     }
-    public (string Token,DeviceSession Session) Redeem(string code,string name,string address)
+    public (string Token,DeviceSession Session) Redeem(string code,string name,string address,bool repairOnly=false)
     {
         if(code is null||string.IsNullOrWhiteSpace(name)||name.Length is <1 or >80||name.Any(char.IsControl)||code.Length>64)throw new HubAccessException(400,"Nome dispositivo o codice non valido.");
         lock(gate)
         {
-            Prune();if(!grants.Remove(Hash(code.Replace("-","").Replace(" ","").ToUpperInvariant()),out var grant)||grant.ExpiresAt<=Now)throw new HubAccessException(403,"Codice non valido, gia usato o scaduto.");
+            Prune();if(!grants.TryGetValue(Hash(code.Replace("-","").Replace(" ","").ToUpperInvariant()),out var grant)||grant.ExpiresAt<=Now)throw new HubAccessException(403,"Codice non valido, gia usato o scaduto.");
+            if(repairOnly&&grant.Profile!=DeviceProfile.Repair)throw new HubAccessException(403,"Workbench richiede un codice per una singola lavorazione.");
             if(sessions.Count>=64)throw new HubAccessException(429,"Limite dispositivi raggiunto.");
-            var token=RandomToken();var session=new DeviceSession{Name=name.Trim(),Address=address,Profile=grant.Profile,CaseId=grant.CaseId,Csrf=RandomToken(),ExpiresAt=Now.AddMinutes(2)};
+            grants.Remove(Hash(grant.Code));
+            var token=RandomToken();var session=new DeviceSession{Name=name.Trim(),Address=address,Profile=grant.Profile,CaseId=grant.CaseId,IsWorkbench=repairOnly,RepairMinutes=grant.RepairMinutes,Csrf=RandomToken(),ExpiresAt=Now.AddMinutes(2)};
             session.Lifetime.CancelAfter(TimeSpan.FromMinutes(2));sessions.Add(Hash(token),session);Changed?.Invoke();return(token,session);
         }
     }
@@ -58,7 +64,7 @@ public sealed class DeviceSessions(TimeProvider? time=null) : IDisposable
             var session=sessions.Values.SingleOrDefault(s=>s.Id==id)??throw new ArgumentException("Dispositivo non trovato.");
             if(!Alive(session))throw new HubAccessException(403,"Richiesta scaduta o revocata.");
             if(session.Approved)return;
-            session.Approved=true;session.ExpiresAt=Now.AddHours(session.Profile==DeviceProfile.Repair?1:4);session.Lifetime.CancelAfter(session.ExpiresAt-Now);Changed?.Invoke();
+            session.Approved=true;session.ExpiresAt=Now.AddMinutes(session.Profile==DeviceProfile.Repair?session.RepairMinutes:240);session.Lifetime.CancelAfter(session.ExpiresAt-Now);Changed?.Invoke();
         }
     }
     public DeviceSession? Find(string? token,bool pending=false)

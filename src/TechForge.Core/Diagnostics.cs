@@ -1,0 +1,103 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace TechForge.Core;
+
+public sealed record DiagnosticCapability(string Id, string Description)
+{
+    public int Version => 1;
+    public string Platform => "Windows x64";
+    public string InputSchema => """{"type":"object","properties":{},"additionalProperties":false}""";
+    public string OutputSchema => """
+        {"type":"object","maxProperties":10,"additionalProperties":{"type":"array","maxItems":24,"items":{"type":"object","maxProperties":16,"additionalProperties":{"type":"string","maxLength":256}}}}
+        """;
+    public string Privilege => "CurrentUser";
+    public string SideEffects => "ReadOnly";
+    public int TimeoutSeconds => 15;
+    public bool AvailableOnSupportedPlatform => true;
+    public int MaximumOutputBytes => 24000;
+    public bool RequiresLocalApproval => true;
+}
+
+public sealed record DiagnosticSelection(string Id, int Version, JsonElement Parameters);
+public sealed record DiagnosticApproval(DiagnosticSelection[] Operations, bool Approved, Guid? ProposalRunId = null,
+    Guid? InvestigationId = null, string? RepeatReason = null);
+public sealed record DiagnosticPermit(Guid Id, Guid CaseId, Guid SessionId, DiagnosticSelection Operation,
+    DateTimeOffset ApprovedAtUtc, DateTimeOffset ExpiresAtUtc, Guid? ProposalRunId = null,
+    Guid? InvestigationId = null, int? OutputLimit = null, string? RepeatReason = null);
+public sealed record DiagnosticProposal(Guid RunId, DiagnosticSelection[] Operations, DateTimeOffset ExpiresAtUtc);
+public enum DiagnosticExecutionState { Completed, Unavailable, Failed, TimedOut, Cancelled }
+public enum DiagnosticPrivilege { Unknown, StandardUser, Elevated }
+public sealed record DiagnosticSubmission(Guid PermitId, DateTimeOffset StartedAtUtc, DateTimeOffset CompletedAtUtc,
+    [property: JsonRequired] DiagnosticExecutionState State, JsonElement Output,
+    [property: JsonRequired] DiagnosticPrivilege ExecutionPrivilege);
+
+public static class DiagnosticRegistry
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public static IReadOnlyList<DiagnosticCapability> Available { get; } = Array.AsReadOnly<DiagnosticCapability>(
+    [
+        new("system", "Sistema, CPU, memoria, scheda madre, BIOS e grafica"),
+        new("storage", "Dischi, partizioni, volumi e stato riportato da Windows"),
+        new("performance", "Carico CPU, memoria, dischi e processi"),
+        new("battery", "Carica, capacità di progetto e capacità a piena carica"),
+        new("events", "Metadati degli errori di sistema delle ultime 24 ore"),
+        new("network", "Interfacce IP, indirizzi, gateway e DNS locali"),
+        new("drivers", "Dispositivi Plug and Play con errori e relativi driver")
+    ]);
+
+    public static DiagnosticCapability Require(DiagnosticSelection operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var capability = Available.SingleOrDefault(x => x.Id == operation.Id && x.Version == operation.Version);
+        if (capability is null || operation.Parameters.ValueKind != JsonValueKind.Object ||
+            operation.Parameters.EnumerateObject().Any())
+            throw new ArgumentException("Capacità, versione o parametri non supportati.");
+        return capability;
+    }
+
+    public static void ValidateResult(DiagnosticPermit permit, DiagnosticSubmission result)
+    {
+        var capability = Require(permit.Operation);
+        if (result.PermitId != permit.Id || !Enum.IsDefined(result.State) || !Enum.IsDefined(result.ExecutionPrivilege) ||
+            result.StartedAtUtc.Offset != TimeSpan.Zero || result.CompletedAtUtc.Offset != TimeSpan.Zero ||
+            result.CompletedAtUtc < result.StartedAtUtc ||
+            result.CompletedAtUtc - result.StartedAtUtc > TimeSpan.FromSeconds(capability.TimeoutSeconds + 2) ||
+            result.Output.ValueKind != JsonValueKind.Object ||
+            Encoding.UTF8.GetByteCount(result.Output.GetRawText()) > (permit.OutputLimit ?? capability.MaximumOutputBytes))
+            throw new ArgumentException("Risultato diagnostico non valido o oltre i limiti.");
+        var tables = result.Output.EnumerateObject().ToArray();
+        if (tables.Length > 10 || tables.Select(t => t.Name).Distinct().Count() != tables.Length ||
+            (result.State == DiagnosticExecutionState.Completed) != (tables.Length > 0) ||
+            result.State == DiagnosticExecutionState.Completed && result.ExecutionPrivilege == DiagnosticPrivilege.Unknown)
+            throw new ArgumentException("Tabelle diagnostiche non valide.");
+        foreach (var table in tables)
+        {
+            if (table.Name.Length is < 1 or > 64 || table.Value.ValueKind != JsonValueKind.Array ||
+                table.Value.GetArrayLength() > 24)
+                throw new ArgumentException("Tabella diagnostica non valida.");
+            foreach (var row in table.Value.EnumerateArray())
+            {
+                if (row.ValueKind != JsonValueKind.Object)
+                    throw new ArgumentException("Riga diagnostica non valida.");
+                var fields = row.EnumerateObject().ToArray();
+                if (fields.Length > 16 || fields.Select(f => f.Name).Distinct().Count() != fields.Length ||
+                    fields.Any(f => f.Name.Length is < 1 or > 64 || f.Value.ValueKind != JsonValueKind.String ||
+                        f.Value.GetString()!.Length > 256))
+                    throw new ArgumentException("Campi diagnostici non validi.");
+            }
+        }
+    }
+
+    public static string Evidence(DiagnosticPermit permit, DiagnosticSubmission result) =>
+        JsonSerializer.Serialize(new
+        {
+            Source = "Unverified machine observation from repair device",
+            SourceMessageId = permit.Id,
+            permit.CaseId, permit.SessionId, permit.Operation, permit.ApprovedAtUtc, permit.ProposalRunId, permit.InvestigationId,
+            permit.RepeatReason,
+            LocalApproval = true, ExecutionPrivilege = result.ExecutionPrivilege.ToString(),
+            result.StartedAtUtc, result.CompletedAtUtc, State = result.State.ToString(), result.Output
+        }, Json);
+}

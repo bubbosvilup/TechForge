@@ -69,7 +69,7 @@ public sealed partial class MainViewModel
                     var failed=(await aiRuns.ListAsync(caseId)).LastOrDefault(r=>r.Purpose==AiPurpose.Conversation&&r.Status is AiRunStatus.Failed or AiRunStatus.Cancelled or AiRunStatus.Interrupted or AiRunStatus.Incomplete);
                     trigger=failed?.TriggerMessageId??throw new ArgumentException("Nessuna richiesta fallita da riprovare.");
                 }
-                else if(!string.IsNullOrWhiteSpace(Draft)||images.Count>0||selected.Messages.All(m=>m.Role!=ChatRole.Technician))
+                else if(!string.IsNullOrWhiteSpace(Draft)||images.Count>0||selected.Messages.All(m=>m.Role!=ChatRole.Technician||m.Kind==MessageKind.ImportedMessage))
                 {
                     var copy=TechForge.Infrastructure.SqliteRepairRepository.Clone(selected);
                     var content=string.IsNullOrWhiteSpace(Draft)?"Analizza le immagini selezionate e suggerisci la prossima azione utile.":Draft;
@@ -77,9 +77,20 @@ public sealed partial class MainViewModel
                     var message=copy.AddTechnicianMessage(content,ComposerMode==ComposerMode.Note?MessageKind.TechnicalNote:MessageKind.UserMessage,ComposerMode switch{ComposerMode.Command=>MessageContentType.Command,ComposerMode.DiagnosticResult=>MessageContentType.DiagnosticResult,_=>MessageContentType.Text});
                     trigger=message.Id;var saved=await repository.SaveAsync(copy,activity.Cancellation.Token);Draft="";drafts[caseId]=("",ComposerMode.Text);await SavedAsync(saved);
                 }
-                else trigger=selected.Messages.Last(m=>m.Role==ChatRole.Technician).Id;
+                else trigger=selected.Messages.Last(m=>m.Role==ChatRole.Technician&&m.Kind!=MessageKind.ImportedMessage).Id;
                 prepared=await aiEngine.PrepareAsync(caseId,trigger,images,retry,activity.Cancellation.Token);
-                if(prepared.Settings.ReviewEveryRequest||images.Count>0||ReviewNextRequest)
+                var manualHistory=IncludeHistoricalNext;
+                if ((manualHistory||prepared.Settings.Historical.Automatic) &&
+                    await repository.GetAsync(caseId,activity.Cancellation.Token) is { } current)
+                {
+                    var previous=(await aiRuns.ListAsync(caseId,activity.Cancellation.Token))
+                        .Where(x=>x.Status==AiRunStatus.Completed && x.Purpose==AiPurpose.Conversation)
+                        .TakeLast(3).SelectMany(x=>x.HistoricalSources).ToArray();
+                    await historical.IncludeAsync(prepared,current,manualHistory?[]:previous,activity.Cancellation.Token,manualHistory);
+                    if (manualHistory && SelectedCase?.Id==caseId) IncludeHistoricalNext=false;
+                    if (SelectedCase?.Id==caseId) HistoricalCards=prepared.HistoricalItems;
+                }
+                if(prepared.HistoricalItems.Count>0||prepared.Settings.ReviewEveryRequest||prepared.ContainsMachineEvidence||prepared.ContainsImportedEvidence||images.Count>0||ReviewNextRequest)
                 {if(new OutgoingReviewWindow(prepared).ShowDialog()!=true)prepared=null;}
                 else{prepared.Approved=true;prepared.ImagesReviewed=true;}
             });

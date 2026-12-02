@@ -20,13 +20,13 @@ namespace TechForge.Mobile;
 
 public sealed record CreateCaseRequest(Guid SubmissionId,string Title);
 public sealed record MessageRequest(Guid SubmissionId,string Text);
-public sealed record PairRequest(string Code,string Name);
-public sealed record PrepareRequest(Guid TriggerId,Guid[] Images,bool Retry=false);
+public sealed record PairRequest(string Code,string Name,bool RepairOnly=false);
+public sealed record PrepareRequest(Guid TriggerId,Guid[] Images,bool Retry=false,Guid? InvestigationId=null);
 public sealed record ApproveRequest(Guid ReviewId,string EvidenceText,string UserText,bool ImagesApproved);
 public sealed record OutgoingReview(Guid ReviewId,Guid CaseId,string Provider,string Model,string MemoryModel,string Instructions,string EvidenceText,string UserText,string Prices,DateTimeOffset ExpiresAt,Guid[] Images);
 
 /// <summary>Embedded Kestrel. Uses the exact repository/attachment/engine instances owned by WPF.</summary>
-public sealed class HubServer(IRepairRepository repository,IAttachmentService attachments,AiEngine engine,DeviceSessions sessions,HubEvents events,TimeProvider? time=null) : IAsyncDisposable,IDisposable
+public sealed partial class HubServer(IRepairRepository repository,IAttachmentService attachments,AiEngine engine,DeviceSessions sessions,HubEvents events,TimeProvider? time=null) : IAsyncDisposable,IDisposable
 {
     private DateTimeOffset Now=>(time??TimeProvider.System).GetUtcNow();
     private WebApplication? app;
@@ -94,7 +94,7 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
                     if(limits is {IsReadOnly:false})limits.MaxRequestBodySize=c.Request.Path.Value?.EndsWith("/attachments",StringComparison.Ordinal)==true?25*1024*1024:512*1024;
                     if(c.Request.Path.StartsWithSegments("/api")&&c.Request.Path!="/api/pair")
                     {
-                        var device=sessions.Find(c.Request.Cookies["tf-session"],pending:c.Request.Path=="/api/session")??throw new HubAccessException(401,"Dispositivo non autorizzato o sessione scaduta.");
+                        var device=sessions.Find(c.Request.Cookies["tf-session"],pending:c.Request.Path=="/api/session"||c.Request.Path=="/api/disconnect")??throw new HubAccessException(401,"Dispositivo non autorizzato o sessione scaduta.");
                         c.Items["device"]=device;
                         if(changing&&!Fixed(device.Csrf,c.Request.Headers["X-TechForge-CSRF"].ToString()))throw new HubAccessException(403,"Conferma CSRF non valida.");
                     }
@@ -111,7 +111,7 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
                 catch(InvalidOperationException){await Error(c,409,"Operazione in conflitto con lo stato corrente; ricaricare.");}
                 catch(StorageException){await Error(c,409,"Modifica concorrente o dati non disponibili. Conservare la bozza e riprovare con lo stesso identificatore.");}
                 catch(OperationCanceledException){if(!c.Response.HasStarted)c.Response.StatusCode=499;}
-                catch(BadHttpRequestException){await Error(c,413,"Richiesta o file oltre i limiti consentiti.");}
+                catch(BadHttpRequestException ex){await Error(c,ex.StatusCode,ex.StatusCode==413?"Richiesta o file oltre i limiti consentiti.":"Richiesta non valida.");}
                 catch{await Error(c,500,"Operazione Hub non riuscita. Nessun dettaglio interno o credenziale esposto.");}
             });
             web.UseRateLimiter();
@@ -121,12 +121,12 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
             }
             web.MapPost("/api/pair",(PairRequest input,HttpContext c)=>
             {
-                var (tokenValue,device)=sessions.Redeem(input.Code,input.Name,c.Connection.RemoteIpAddress!.ToString());
+                var (tokenValue,device)=sessions.Redeem(input.Code,input.Name,c.Connection.RemoteIpAddress!.ToString(),input.RepairOnly);
                 c.Response.Cookies.Append("tf-session",tokenValue,new CookieOptions{HttpOnly=true,Secure=options.EnableLan,SameSite=SameSiteMode.Strict,Path="/",IsEssential=true});
                 return Results.Json(SessionView(device));
             }).RequireRateLimiting("pair");
             web.MapGet("/api/session",(HttpContext c)=>Results.Json(SessionView(Device(c))));
-            web.MapPost("/api/disconnect",(HttpContext c)=>{sessions.Revoke(Device(c).Id);c.Response.Cookies.Delete("tf-session");return Results.NoContent();});
+            web.MapPost("/api/disconnect",async(HttpContext c)=>{var device=Device(c);sessions.Revoke(device.Id);await PauseDisconnectedInvestigation(device);c.Response.Cookies.Delete("tf-session");return Results.NoContent();});
             web.MapGet("/api/cases",async(HttpContext c)=>
             {
                 var device=Device(c);sessions.RequireTechnician(device);
@@ -146,7 +146,8 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
             web.MapGet("/api/cases/{caseId:guid}",async(Guid caseId,HttpContext c)=>
             {
                 var item=await Case(Device(c),caseId,c.RequestAborted);var retryTrigger=await engine.RetryTriggerAsync(caseId,c.RequestAborted);sessions.Require(Device(c),caseId);
-                return Results.Json(new{item.Id,item.Title,item.Reference,item.Revision,item.IsArchived,Messages=item.Messages.OrderBy(m=>m.Sequence),Attachments=item.Attachments.Select(AttachmentView),Memory=item.Memory.Where(m=>m.State is not MemoryState.Rejected and not MemoryState.Superseded),Running=engine.IsRunning(caseId),RetryTriggerId=retryTrigger});
+                return Results.Json(new{item.Id,item.Title,item.Reference,item.Revision,item.IsArchived,Messages=item.Messages.OrderBy(m=>m.Sequence).Select(m=>new{m.Id,m.RepairCaseId,m.CreatedAtUtc,m.Content,m.Role,
+                    m.Kind,m.ContentType,m.Evidence,m.Sequence,m.Source,m.Completion,m.AiRequestId,m.Provider,m.Model,m.Citations,m.AttachmentIds}),Attachments=item.Attachments.Select(AttachmentView),Memory=item.Memory.Where(m=>m.State is not MemoryState.Rejected and not MemoryState.Superseded),Running=engine.IsRunning(caseId),RetryTriggerId=retryTrigger});
             });
             web.MapPost("/api/cases/{caseId:guid}/messages",async(Guid caseId,MessageRequest input,HttpContext c)=>
             {
@@ -157,9 +158,9 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
                     for(var attempt=0;;attempt++)
                     {
                         var item=await Case(device,caseId,c.RequestAborted);var existing=item.Messages.SingleOrDefault(m=>m.Id==input.SubmissionId);
-                        if(existing is not null){if(existing.Role!=ChatRole.Technician||existing.Content!=input.Text.Trim())throw new HubAccessException(409,"Identificatore gia usato per un altro messaggio.");return Results.Json(existing);}
+                        if(existing is not null){if(existing.Role!=ChatRole.Technician||existing.Kind!=MessageKind.UserMessage||existing.Content!=input.Text.Trim())throw new HubAccessException(409,"Identificatore gia usato per un altro messaggio.");return Results.Json(existing);}
                         if(item.IsArchived)throw new HubAccessException(409,"Riaprire la conversazione archiviata su Hub.");
-                        var message=new ChatMessage{Id=input.SubmissionId,RepairCaseId=caseId,Content=input.Text.Trim(),Role=ChatRole.Technician,Kind=MessageKind.UserMessage,Source=$"Web:{device.Id}"};item.Messages.Add(message);sessions.Require(device,caseId);
+                        var message=new ChatMessage{Id=input.SubmissionId,RepairCaseId=caseId,Content=input.Text.Trim(),Role=ChatRole.Technician,Kind=MessageKind.UserMessage,Source=$"{(device.IsWorkbench?"Workbench":"Web")}:{device.Id}"};item.Messages.Add(message);sessions.Require(device,caseId);
                         try{var saved=await repository.SaveAsync(item,c.RequestAborted);return Results.Json(saved.Messages.Single(m=>m.Id==input.SubmissionId));}
                         catch(StorageException) when(attempt<2){/* Retry local writes only, never inference. */}
                     }
@@ -173,7 +174,7 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
                 try
                 {
                     using var cancel=CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted,device.Cancellation,lifetime!.Token);cancel.CancelAfter(TimeSpan.FromMinutes(2));
-                    var result=await attachments.ImportAsync(caseId,c.Request.Body,Uri.UnescapeDataString(c.Request.Headers["X-File-Name"].ToString()),c.Request.ContentType,$"Web:{device.Id}",cancel.Token,submission);
+                    var result=await attachments.ImportAsync(caseId,c.Request.Body,Uri.UnescapeDataString(c.Request.Headers["X-File-Name"].ToString()),c.Request.ContentType,$"{(device.IsWorkbench?"Workbench":"Web")}:{device.Id}",cancel.Token,submission);
                     sessions.Require(device,caseId);return Results.Json(AttachmentView(result));
                 }finally{uploads.Release();}
             });
@@ -190,13 +191,34 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
             });
             web.MapPost("/api/cases/{caseId:guid}/ai/prepare",async(Guid caseId,PrepareRequest input,HttpContext c)=>
             {
-                var device=Device(c);await Case(device,caseId,c.RequestAborted);if(input.Images is null||input.Images.Length>8)throw new ArgumentException("Massimo 8 immagini.");
+                var device=Device(c);var item=await Case(device,caseId,c.RequestAborted);if(input.Images is null||input.Images.Length>8)throw new ArgumentException("Massimo 8 immagini.");
+                var investigation=input.InvestigationId is { } id ? RequireInvestigation(item,device,id) : null;
+                if(investigation is not null)
+                {
+                    RequireRepair(device,caseId);
+                    if(input.Retry || input.Images.Length>0 && input.TriggerId!=investigation.ObjectiveId)
+                        throw new ArgumentException("Turno investigativo o immagini non validi.");
+                    foreach(var stale in reviews.Where(r=>r.Value.Session==device.Id&&r.Value.Turn.InvestigationId==investigation.Id))
+                        reviews.TryRemove(stale.Key,out _);
+                }
                 foreach(var old in reviews.Where(r=>r.Value.Expires<Now).Select(r=>r.Key))reviews.TryRemove(old,out _);
                 if(reviews.Count>=32)throw new HubAccessException(429,"Troppe revisioni in attesa. Attendere la scadenza.");
                 if(reviews.Count(r=>r.Value.Session==device.Id)>=2||!await preparations.WaitAsync(0,c.RequestAborted))throw new HubAccessException(429,"Revisioni o preparazioni gia attive. Attendere la scadenza.");
                 PreparedTurn turn;
-                try{turn=await engine.PrepareAsync(caseId,input.TriggerId,input.Images,input.Retry,c.RequestAborted);}finally{preparations.Release();}
+                try
+                {
+                    var technicianTrigger=investigation is not null && investigation.ResultIds.Contains(input.TriggerId)
+                        ? investigation.ObjectiveId : input.TriggerId;
+                    turn=await engine.PrepareAsync(caseId,technicianTrigger,input.Images,input.Retry,c.RequestAborted);
+                }
+                finally{preparations.Release();}
                 sessions.Require(device,caseId);
+                PrepareDiagnosticTools(turn,device);
+                if(investigation is not null)
+                {
+                    ConfigureInvestigationTurn(turn,investigation,input.TriggerId,device);
+                    IncludeInvestigationEvidence(turn,investigation,item);
+                }
                 if(reviews.Values.Sum(r=>r.Turn.Images.Sum(i=>(long)i.Bytes.Length))+turn.Images.Sum(i=>(long)i.Bytes.Length)>96*1024*1024)throw new HubAccessException(429,"Budget immagini in revisione esaurito. Attendere la scadenza.");
                 var reviewId=Guid.NewGuid();var expires=Now.AddMinutes(5);reviews[reviewId]=(device.Id,turn,expires);
                 return Results.Json(new OutgoingReview(reviewId,caseId,turn.Settings.Provider,turn.Settings.Model,turn.Settings.AutomaticMemory?turn.Settings.EffectiveMemoryModel:"disattivata",turn.Instructions,turn.EvidenceText,turn.UserText,turn.ProviderNotice+"\n"+PolicyNotice(turn.Settings),expires,turn.Images.Select(i=>i.AttachmentId).ToArray()));
@@ -213,6 +235,21 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
                 if(input.EvidenceText.Length+input.UserText.Length+review.Turn.Instructions.Length>review.Turn.Settings.ContextCharacters)throw new HubAccessException(400,"Contesto oltre il budget configurato.");
                 if(tasks.Count>=4||engine.IsRunning(caseId))throw new HubAccessException(409,"Richiesta AI gia attiva o limite Hub raggiunto. Nessun invio ripetuto.");
                 if(!reviews.TryRemove(input.ReviewId,out _))throw new HubAccessException(409,"Approvazione gia utilizzata. Nessun nuovo invio.");
+                if(review.Turn.InvestigationId is { } investigationId)
+                {
+                    await SaveInvestigation(caseId,item =>
+                    {
+                        var state=RequireInvestigation(item,device,investigationId);
+                        if(!InvestigationPolicy.CanContinue(state,Now) ||
+                            state.PendingTrigger!=(review.Turn.DiagnosticTriggerId??review.Turn.TriggerMessageId) ||
+                            state.Stage is not (InvestigationStage.Ready or InvestigationStage.AwaitingReview))
+                            throw new HubAccessException(409,"Revisione non più associata al turno atteso.");
+                        state.Rounds++;
+                        state.Stage=InvestigationStage.Running;
+                        state.ActiveOperationId=input.ReviewId;
+                        state.Reason="";
+                    },c.RequestAborted);
+                }
                 review.Turn.EvidenceText=input.EvidenceText;review.Turn.UserText=input.UserText;review.Turn.Approved=true;review.Turn.ImagesReviewed=true;
                 sessions.Require(device,caseId);var work=Generate(review.Turn,device,input.ReviewId,lifetime!.Token);tasks[input.ReviewId]=work;
                 _=work.ContinueWith(_=>{tasks.TryRemove(input.ReviewId,out var ignored);},TaskScheduler.Default);
@@ -240,10 +277,13 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
                 finally
                 {
                     events.Unsubscribe(subscription.Id);
+                    await PauseDisconnectedInvestigation(device);
                     if(!((CancellationToken)c.Items["transportCancellation"]!).IsCancellationRequested&&!sessions.Authorized(device,caseId))try{await c.Response.WriteAsync("event: revoked\ndata: {}\n\n",CancellationToken.None);await c.Response.Body.FlushAsync(CancellationToken.None);}catch(IOException){}
                 }
                 async Task Send(HubEvent value){sessions.Require(device,caseId);await c.Response.WriteAsync("data: "+JsonSerializer.Serialize(value,Json)+"\n\n",cancel.Token);await c.Response.Body.FlushAsync(cancel.Token);}
             });
+            MapDiagnostics(web);
+            MapInvestigations(web);
             engine.Progressed+=OnProgress;
             try{await web.StartAsync(token).ConfigureAwait(false);}catch{engine.Progressed-=OnProgress;await web.DisposeAsync();throw;}
             app=web;Endpoint=origin;Status=options.EnableLan?"LAN HTTPS attiva; verificare fiducia e DNS su ogni client.":"Solo loopback HTTP di sviluppo; non raggiungibile da altri dispositivi.";Changed?.Invoke();
@@ -258,13 +298,23 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
     private async Task Generate(PreparedTurn turn,DeviceSession session,Guid operation,CancellationToken stopping)
     {
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(stopping,session.Cancellation);
+        AiResult? investigationResult=null;
+        if(turn.InvestigationExpiresAtUtc is { } expiry)
+        {
+            var remaining=expiry-Now;
+            cancel.CancelAfter(remaining>TimeSpan.Zero?remaining:TimeSpan.Zero);
+        }
         try
         {
-            var result=await engine.GenerateAsync(turn,null,cancel.Token);events.Publish(new("status",turn.CaseId,Progress:new(turn.CaseId,operation,"",result.Notice.Length>0?result.Notice:result.Status==AiRunStatus.Completed?"Risposta AI salvata.":"Richiesta non completata. Riprova AI avvia un nuovo tentativo esplicito.")));
+            var result=await engine.GenerateAsync(turn,null,cancel.Token);investigationResult=result;PublishDiagnosticProposal(turn,session,result);events.Publish(new("status",turn.CaseId,Progress:new(turn.CaseId,operation,"",result.Notice.Length>0?result.Notice:result.Status==AiRunStatus.Completed?"Risposta AI salvata.":"Richiesta non completata. Riprova AI avvia un nuovo tentativo esplicito.")));
         }
         catch(ProviderException ex){events.Publish(new("status",turn.CaseId,Progress:new(turn.CaseId,operation,"",ex.Message)));}
         catch{events.Publish(new("status",turn.CaseId,Progress:new(turn.CaseId,operation,"","Richiesta interrotta o non disponibile; messaggio locale conservato.")));}
-        finally{events.Publish(new("changed",turn.CaseId));}
+        finally
+        {
+            try { await FinishInvestigation(turn,session,operation,investigationResult); }
+            finally { events.Publish(new("changed",turn.CaseId)); }
+        }
     }
     public async Task StopAsync(CancellationToken token=default)
     {
@@ -273,7 +323,7 @@ public sealed class HubServer(IRepairRepository repository,IAttachmentService at
         {
             IsTransitioning=true;
             if(app is null)return;var web=app;app=null;
-            sessions.Clear();reviews.Clear();lifetime!.Cancel();
+            sessions.Clear();reviews.Clear();diagnosticPermits.Clear();lifetime!.Cancel();
             try{await Task.WhenAll(tasks.Values).WaitAsync(TimeSpan.FromSeconds(15),token).ConfigureAwait(false);}catch(TimeoutException){Status="Arresto in attesa del salvataggio AI.";throw;}
             finally{engine.Progressed-=OnProgress;await web.StopAsync(TimeSpan.FromSeconds(5));await web.DisposeAsync();certificate?.Dispose();certificate=null;lifetime.Dispose();lifetime=null;Endpoint="";Changed?.Invoke();}
             Status="Fermo; sessioni e codici invalidati.";Changed?.Invoke();

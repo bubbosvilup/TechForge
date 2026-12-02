@@ -19,9 +19,21 @@ public sealed class AiSettings
     public bool DenyDataCollection { get; set; } = true;
     public bool MemorySupportsImages { get; set; }
     public bool MemorySupportsStructuredOutputs { get; set; }
+    public HistoricalPolicy Historical { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HistoricalAutomatic { get=>Historical.Automatic; set=>Historical=Historical with { Automatic=value }; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int HistoricalEntries { get=>Historical.Entries; set=>Historical=Historical with { Entries=value }; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int HistoricalCharacters { get=>Historical.Characters; set=>Historical=Historical with { Characters=value }; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int HistoricalMinimumScore { get=>Historical.MinimumScore; set=>Historical=Historical with { MinimumScore=value }; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HistoricalPreferVerified { get=>Historical.PreferVerified; set=>Historical=Historical with { PreferVerified=value }; }
     public bool ExternalConsent { get; set; }
     public bool ReviewEveryRequest { get; set; } = true;
     public bool AutomaticMemory { get; set; } = true;
+    public bool ModelSupportsTools { get; set; }
     public bool ModelSupportsImages { get; set; }
     public bool ModelSupportsStructuredOutputs { get; set; }
     public bool ModelSupportsReasoning { get; set; }
@@ -35,6 +47,8 @@ public sealed class AiSettings
     public string RedactionTerms { get; set; } = "";
     public void Validate()
     {
+        if(Historical is not { Entries:>=1 and <=8,Characters:>=200 and <=10000,MinimumScore:>=1 and <=40 })
+            throw new ArgumentException("Impostazioni dei precedenti storici non valide.");
         if(Provider is not "OpenAI" and not "OpenRouter")throw new ArgumentException("Provider non supportato.");
         if(Provider=="OpenAI"&&!EnableOpenAiApi)throw new ArgumentException("L'integrazione API OpenAI è inattiva. Per usarla occorre abilitarla esplicitamente; non usa ChatGPT Plus.");
         if(OpenRouterTransport is not "Auto" and not "ChatCompletions" and not "Responses")throw new ArgumentException("Trasporto OpenRouter non valido.");
@@ -56,9 +70,9 @@ public interface IAiConfiguration
 }
 public sealed record AiImage(Guid AttachmentId,string MediaType,byte[] Bytes);
 public sealed record AiInput(string Role,string Text,IReadOnlyList<AiImage> Images);
-public sealed record ProviderRequest(string Model,string Instructions,IReadOnlyList<AiInput> Input,int MaxOutputTokens,string ReasoningEffort,bool WebSearch,JsonObject? JsonSchema=null,AiSettings? RoutingSettings=null);
+public sealed record ProviderRequest(string Model,string Instructions,IReadOnlyList<AiInput> Input,int MaxOutputTokens,string ReasoningEffort,bool WebSearch,JsonObject? JsonSchema=null,AiSettings? RoutingSettings=null,IReadOnlyList<DiagnosticCapability>? DiagnosticCapabilities=null,DiagnosticCorrelation? Continuation=null,bool IntelligenceTools=false,DiagnosticCorrelation? IntelligenceContinuation=null);
 public sealed record ProviderUsage(long? InputTokens,long? OutputTokens,long? CachedTokens);
-public sealed record ProviderEvent(string Delta="",bool Terminal=false,bool Complete=false,ProviderUsage? Usage=null,IReadOnlyList<WebCitation>? Citations=null,string? ResolvedModel=null);
+public sealed record ProviderEvent(string Delta="",bool Terminal=false,bool Complete=false,ProviderUsage? Usage=null,IReadOnlyList<WebCitation>? Citations=null,string? ResolvedModel=null,IReadOnlyList<DiagnosticCapability>? DiagnosticProposals=null,DiagnosticCorrelation? Correlation=null,IntelligenceArguments? IntelligenceCall=null);
 public sealed class ProviderException(string code,string message) : Exception(message) { public string Code { get; }=code; }
 public interface IAiProvider
 {

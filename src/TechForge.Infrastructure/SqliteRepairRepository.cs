@@ -6,7 +6,7 @@ using TechForge.Core;
 namespace TechForge.Infrastructure;
 
 /// <summary>Single-user aggregate store. SQLite work runs on a worker, never the UI dispatcher.</summary>
-public sealed partial class SqliteRepairRepository(LocalDataOptions options) : IRepairRepository, IAiRunStore
+public sealed partial class SqliteRepairRepository(LocalDataOptions options) : IRepairRepository, IAiRunStore, ILaboratoryIntelligence, IHistoricalReader, IIntelligenceStore, IConversationImportStore
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     public string DataRoot { get; } = Path.GetFullPath(options.DirectoryPath);
@@ -71,7 +71,7 @@ public sealed partial class SqliteRepairRepository(LocalDataOptions options) : I
             using var tx = db.BeginTransaction();
             using var versionCommand = Command(db, tx, "PRAGMA user_version;");
             var version = Convert.ToInt32(versionCommand.ExecuteScalar());
-            if (version > 2) throw new StorageException("Database creato da una versione più recente di TechForge. Aggiornare l'applicazione senza ricreare il database.");
+            if (version > 5) throw new StorageException("Database creato da una versione più recente di TechForge. Aggiornare l'applicazione senza ricreare il database.");
             if (version == 0)
             {
                 Execute(db, tx, """
@@ -119,6 +119,10 @@ public sealed partial class SqliteRepairRepository(LocalDataOptions options) : I
                     """);
                 Execute(db, tx, "INSERT INTO SchemaMigrations VALUES(2,$now); PRAGMA user_version=2;", ("$now", DateTimeOffset.UtcNow.ToString("O")));
             }
+            if (version < 3) MigrateLaboratory(db, tx, cancellationToken);
+            if (version < 4) MigrateIntelligence(db, tx);
+            if (version < 5) MigrateImport(db, tx);
+            ReconcileImportStages(db, tx, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested(); tx.Commit(); return true;
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -198,6 +202,16 @@ public sealed partial class SqliteRepairRepository(LocalDataOptions options) : I
         return Work(db =>
         {
             using var tx = db.BeginTransaction();
+            var saved = SaveCase(db, tx, item, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            tx.Commit();
+            return saved;
+        }, cancellationToken);
+    }
+
+    private static RepairCase SaveCase(SqliteConnection db, SqliteTransaction tx, RepairCase item, CancellationToken cancellationToken)
+    {
+            item.Validate();
             var old = Load(db, tx, item.Id);
             if ((old?.Revision ?? 0) != item.Revision) throw new StorageException("La lavorazione è stata modificata da un'altra operazione. Ricaricare prima di salvare; le modifiche correnti non sono state sovrascritte.");
             if (old is null)
@@ -246,8 +260,8 @@ public sealed partial class SqliteRepairRepository(LocalDataOptions options) : I
                 Execute(db,tx,"INSERT INTO TechnicalMemory VALUES($id,$case,$state,$payload) ON CONFLICT(Id) DO UPDATE SET State=excluded.State,Payload=excluded.Payload WHERE CaseId=excluded.CaseId",("$id",memory.Id.ToString()),("$case",item.Id.ToString()),("$state",(int)memory.State),("$payload",JsonSerializer.Serialize(memory)));
             foreach (var e in item.Events.Where(e => old?.Events.All(o => o.Id != e.Id) != false))
                 Execute(db, tx, "INSERT INTO Events VALUES($id,$case,$type,$created,$payload)", ("$id", e.Id.ToString()), ("$case", item.Id.ToString()), ("$type", (int)e.Type), ("$created", e.CreatedAtUtc.ToString("O")), ("$payload", JsonSerializer.Serialize(e)));
-            cancellationToken.ThrowIfCancellationRequested(); tx.Commit(); return item;
-        }, cancellationToken);
+            UpdateLaboratory(db, tx, item, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested(); return item;
     }
     private static void SaveRecords<T>(SqliteConnection db, SqliteTransaction tx, Guid caseId, string kind, IEnumerable<T> records) where T : Entity
     {

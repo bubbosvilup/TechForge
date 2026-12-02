@@ -8,7 +8,7 @@ public sealed partial class SqliteRepairRepository
     {
         using var tx=db.BeginTransaction();
         var item=Load(db,tx,run.RepairCaseId) ?? throw new ArgumentException("Lavorazione non trovata.");
-        if(item.IsArchived || item.Messages.All(m=>m.Id!=run.TriggerMessageId || m.Role!=ChatRole.Technician))throw new ArgumentException("Messaggio sorgente o stato della lavorazione non valido.");
+        if(item.IsArchived || item.Messages.All(m=>m.Id!=run.TriggerMessageId || ((m.Role!=ChatRole.Technician || m.Kind==MessageKind.ImportedMessage) && !(m.Role==ChatRole.System && m.ContentType==MessageContentType.DiagnosticResult && item.Investigation is { } investigation && investigation.Id==run.InvestigationId && investigation.ResultIds.Contains(m.Id)))))throw new ArgumentException("Messaggio sorgente o stato della lavorazione non valido.");
         if(run.SelectedAttachmentIds.Any(id=>item.Attachments.All(a=>a.Id!=id)))throw new ArgumentException("Immagine della richiesta non associata alla lavorazione.");
         using var query=Command(db,tx,"SELECT Payload FROM AiRuns WHERE CaseId=$case",("$case",run.RepairCaseId.ToString()));
         var previous=new List<AiRun>();using(var reader=query.ExecuteReader())while(reader.Read())previous.Add(JsonSerializer.Deserialize<AiRun>(reader.GetString(0))!);

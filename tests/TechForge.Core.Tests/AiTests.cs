@@ -172,7 +172,7 @@ public sealed class AiTests : IDisposable
     [Fact] public async Task MigrationFromV1PreservesCaseAndMessageData()
     {
         var (item,_)=await Start();using(var db=new SqliteConnection($"Data Source={Path.Combine(root,"techforge.db")}"))
-        {db.Open();using var command=db.CreateCommand();command.CommandText="DROP TABLE AiUsage; DROP TABLE AiRuns; DROP TABLE TechnicalMemory; DELETE FROM SchemaMigrations WHERE Version=2; PRAGMA user_version=1;";command.ExecuteNonQuery();}
+        {db.Open();using var command=db.CreateCommand();command.CommandText="DROP TABLE ImportAnalysisRuns; DROP TABLE ImportReferences; DROP TABLE ImportLinks; DROP TABLE ImportCommits; DROP TABLE ImportOriginals; DROP TABLE ImportBatches; DROP TABLE IntelligenceMessages; DROP TABLE IntelligenceThreads; DROP TABLE LabKnowledgeCurrent; DROP TABLE LabKnowledge; DROP TABLE LabTags; DROP TABLE LabCases; DROP TABLE LabSearch; DROP TABLE AiUsage; DROP TABLE AiRuns; DROP TABLE TechnicalMemory; DELETE FROM SchemaMigrations WHERE Version>=2; PRAGMA user_version=1;";command.ExecuteNonQuery();}
         await Repo.InitializeAsync();var loaded=(await Repo.GetAsync(item.Id))!;Assert.Equal(item.Reference,loaded.Reference);Assert.Equal(item.Messages[0].Content,loaded.Messages[0].Content);Assert.Empty(loaded.Memory);Assert.Empty(await Repo.ListAsync());
     }
     [Fact] public async Task ResponsesHttpBuildsMultimodalStatelessRequestsAndReadsUsageAndCitations()

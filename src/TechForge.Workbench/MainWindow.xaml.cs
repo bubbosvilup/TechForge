@@ -1,0 +1,666 @@
+using System.ComponentModel;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using TechForge.Core;
+
+namespace TechForge.Workbench;
+
+public partial class MainWindow : Window
+{
+    private readonly WorkbenchViewModel model = new();
+    private readonly IScreenCapture screens = new Screenshot();
+    private readonly DiagnosticRunner runner = new(new WindowsDiagnostics(new WmiDiagnosticSource()));
+    private readonly List<(DiagnosticPermit Permit, DiagnosticSubmission Result)> pendingResults = [];
+    private HubClient? client;
+    private HubConnectionProfile? connectionProfile;
+    private SessionInfo? session;
+    private CaseInfo? current;
+    private DiagnosticProposal? proposal;
+    private DiagnosticInvestigation? investigation;
+    private Guid? locallyGrantedInvestigation;
+    private Guid? promptedReview;
+    private Guid? pendingInvestigationAnswer;
+    private Guid? attemptedProposal;
+    private CancellationTokenSource? connection;
+    private CancellationTokenSource? watch;
+    private CancellationTokenSource? diagnostic;
+    private Window? openReview;
+    private (Guid Id, string Text)? pendingMessage;
+    private (Guid Id, byte[] Bytes)? pendingScreenshot;
+    private bool busy, closing;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        DataContext = model;
+    }
+
+    private async void Pair_Click(object sender, RoutedEventArgs e)
+    {
+        if (!model.CanPair)
+            return;
+        model.CanPair = false;
+        try
+        {
+            connection = new();
+            client = new HubClient(Endpoint.Text.Trim(), profile: connectionProfile);
+            model.Status = "Connessione sicura al Hub…";
+            session = await client.PairAsync(PairCode.Password, "TechForge Workbench", connection.Token);
+            model.HasSession = true;
+            ConnectWatch();
+        }
+        catch (Exception ex) when (IsOperationError(ex))
+        {
+            Reset();
+            model.Status = Describe(ex);
+        }
+        finally { PairCode.Clear(); }
+    }
+
+    private void LoadProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Profilo Hub (*.json)|*.json", CheckFileExists = true };
+        if (picker.ShowDialog(this) != true)
+            return;
+        try
+        {
+            using var stream = File.OpenRead(picker.FileName);
+            if (stream.Length is < 2 or > 4096)
+                throw new InvalidDataException("Dimensione profilo Hub non valida.");
+            var bytes = new byte[(int)stream.Length];
+            stream.ReadExactly(bytes);
+            var profile = HubConnectionProfile.Parse(bytes);
+            if (MessageBox.Show(this, $"Verificare origine e impronta tramite un canale indipendente.\n\n{profile.DisplayName}\n{profile.Authority}\n{profile.CertificateSha256}",
+                "Profilo Hub", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                return;
+            connectionProfile = profile;
+            Endpoint.Text = profile.Authority;
+            model.Status = $"Profilo verificato · {profile.DisplayName}";
+        }
+        catch (Exception ex) when (IsOperationError(ex) || ex is UnauthorizedAccessException)
+        {
+            model.Status = "Impossibile leggere il profilo Hub. Controllare formato e accesso.";
+        }
+    }
+
+    private void ClearProfile_Click(object sender, RoutedEventArgs e)
+    {
+        connectionProfile = null;
+        model.Status = "Connessione con validazione HTTPS di Windows.";
+    }
+
+    private void Reconnect_Click(object sender, RoutedEventArgs e) => ConnectWatch();
+
+    private async void ConnectWatch()
+    {
+        if (client is not { } hub || connection is not { } lifetime)
+            return;
+        watch?.Cancel();
+        var watching = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        watch = watching;
+        var token = watching.Token;
+        try
+        {
+            while (true)
+            {
+                session = await hub.SessionAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (session.Approved)
+                    break;
+                model.Status = $"In attesa di approvazione su Hub · caso {session.CaseId}";
+                await Task.Delay(TimeSpan.FromSeconds(2), token);
+            }
+
+            while (!token.IsCancellationRequested)
+            {
+                if (session.ExpiresAt <= DateTimeOffset.UtcNow)
+                    throw new HubClientException(HttpStatusCode.Unauthorized, "Sessione scaduta.");
+                try
+                {
+                    await hub.AdvertiseAsync(DiagnosticRegistry.Available.Select(x =>
+                        new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty)).ToArray(), token);
+                    Refresh(await hub.CaseAsync(token));
+                    model.Status = $"Connesso · scadenza {session.ExpiresAt.ToLocalTime():HH:mm}";
+                    await foreach (var update in hub.WatchAsync(token))
+                    {
+                        if (update.Type is "ready" or "changed")
+                        {
+                            Refresh(await hub.CaseAsync(token));
+                            model.Streaming = "";
+                            var nextProposal = await hub.ProposalAsync(token);
+                            token.ThrowIfCancellationRequested();
+                            ApplyProposal(nextProposal);
+                            await SyncInvestigation(hub, token);
+                        }
+                        if (update.Progress is { } progress)
+                        {
+                            model.Streaming = progress.Text;
+                            if (!string.IsNullOrWhiteSpace(progress.Stage))
+                                model.Status = progress.Stage;
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !token.IsCancellationRequested)
+                {
+                    DisconnectView();
+                }
+                token.ThrowIfCancellationRequested();
+                DisconnectView();
+                await Task.Delay(TimeSpan.FromSeconds(3), token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) when (IsOperationError(ex))
+        {
+            if (!token.IsCancellationRequested)
+            {
+                if (ex is HubClientException { Status: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                    Reset();
+                else
+                    DisconnectView();
+                model.Status = Describe(ex);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(watch, watching))
+                watch = null;
+            watching.Dispose();
+        }
+    }
+
+    private void Refresh(CaseInfo updated)
+    {
+        if (session?.CaseId != updated.Id || current is { } known && updated.Revision < known.Revision)
+            return;
+        if (current?.Revision != updated.Revision)
+        {
+            model.Transcript.Clear();
+            foreach (var message in updated.Messages.OrderBy(x => x.Sequence))
+                model.Transcript.Add(new TranscriptEntry(message));
+            var previous = model.Images.ToDictionary(x => x.Id);
+            model.Images.Clear();
+            foreach (var attachment in updated.Attachments)
+                model.Images.Add(previous.TryGetValue(attachment.Id, out var existing) ? existing : new ImageEntry(attachment));
+            History.ScrollToEnd();
+        }
+        current = updated;
+        model.CaseTitle = $"{updated.Reference} {updated.Title}".Trim();
+        UpdateActions();
+    }
+
+    private void DisconnectView()
+    {
+        current = null;
+        diagnostic?.Cancel();
+        model.Streaming = "";
+        locallyGrantedInvestigation = null;
+        openReview?.Close();
+        model.Status = "Connessione interrotta · riconnessione in corso";
+        UpdateActions();
+    }
+
+    private void UpdateActions()
+    {
+        model.CanWrite = !busy && current is { IsArchived: false };
+        model.CanApproveProposal = model.CanWrite && proposal is not null;
+        model.CanStartInvestigation = model.CanWrite && (investigation is null || investigation.Stage == InvestigationStage.Ended);
+        model.CanManageInvestigation = current is { IsArchived: false } && investigation is { Stage: not InvestigationStage.Ended };
+        model.CanAnswerInvestigation = model.CanWrite && investigation is { Stage: InvestigationStage.AwaitingTechnician }
+            && investigation.SessionId == session?.Id;
+        model.CanCancelAi = current is { Running: true };
+        model.CanCancelDiagnostics = diagnostic is not null;
+    }
+
+    private async Task RunAsync(Func<HubClient, CancellationToken, Task> action)
+    {
+        if (busy || client is not { } hub || current is null || connection is not { } lifetime)
+            return;
+        var token = lifetime.Token;
+        busy = true;
+        UpdateActions();
+        try { await action(hub, token); }
+        catch (Exception ex) when (IsOperationError(ex))
+        {
+            if (ReferenceEquals(hub, client))
+                model.Status = Describe(ex);
+        }
+        finally
+        {
+            busy = false;
+            _ = Dispatcher.BeginInvoke(new Action(EvaluateInvestigation));
+            UpdateActions();
+        }
+    }
+
+    private async void Send_Click(object sender, RoutedEventArgs e) =>
+        await RunAsync(async (hub, token) => { await SaveDraft(hub, token); Refresh(await hub.CaseAsync(token)); });
+
+    private async Task<Guid?> SaveDraft(HubClient hub, CancellationToken token)
+    {
+        var text = model.Draft.Trim();
+        if (text.Length == 0)
+            return null;
+        if (pendingMessage is not { } pending || pending.Text != text)
+            pendingMessage = (Guid.NewGuid(), text);
+        var message = await hub.SendAsync(pendingMessage.Value.Id, text, token);
+        token.ThrowIfCancellationRequested();
+        pendingMessage = null;
+        model.Draft = "";
+        return message.Id;
+    }
+
+    private async void Ask_Click(object sender, RoutedEventArgs e) => await Ask(false);
+    private async void Retry_Click(object sender, RoutedEventArgs e) => await Ask(true);
+
+    private Task Ask(bool retry) => RunAsync(async (hub, token) =>
+    {
+        var item = current!;
+        var trigger = retry ? item.RetryTriggerId :
+            await SaveDraft(hub, token) ?? item.Messages.LastOrDefault(x => x.Role == ChatRole.Technician && x.Kind != MessageKind.ImportedMessage)?.Id;
+        if (trigger is null)
+            throw new InvalidOperationException(retry ? "Nessuna richiesta da riprovare." : "Scrivere un messaggio per l'assistente.");
+        await ReviewTurn(hub, token, trigger.Value, retry, null);
+    });
+
+    private async Task ReviewTurn(HubClient hub, CancellationToken token, Guid trigger, bool retry, Guid? investigationId,
+        bool includeImages = true)
+    {
+        var item = current!;
+        var images = includeImages ? model.Images.Where(x => x.Selected).ToArray() : [];
+        if (images.Length > 8)
+            throw new InvalidOperationException("Selezionare al massimo 8 immagini.");
+        var review = await hub.PrepareAsync(trigger, images.Select(x => x.Id).ToArray(), retry, token, investigationId);
+        if (review.CaseId != item.Id || !review.Images.ToHashSet().SetEquals(images.Select(x => x.Id)))
+            throw new InvalidDataException("La revisione Hub non corrisponde alla richiesta.");
+        var previews = new List<(string, byte[])>();
+        foreach (var image in images)
+            previews.Add((image.Name, await hub.ImageAsync(image.Id, token)));
+        token.ThrowIfCancellationRequested();
+        var dialog = new ReviewWindow(review, previews) { Owner = this };
+        if (!ShowReview(dialog))
+            return;
+        await hub.ApproveAsync(review, dialog.Evidence, dialog.UserText, dialog.ImagesApproved, token);
+        foreach (var image in images)
+            image.Selected = false;
+        model.Status = "Richiesta AI approvata.";
+        Refresh(await hub.CaseAsync(token));
+    }
+
+    private async void StartInvestigation_Click(object sender, RoutedEventArgs e) => await RunAsync(async (hub, token) =>
+    {
+        var scope = model.Capabilities.Where(x => x.Selected).Select(x => new DiagnosticSelection(
+            x.Capability.Id, x.Capability.Version, DiagnosticRunner.Empty)).ToArray();
+        var options = new InvestigationOptionsWindow(scope) { Owner = this };
+        if (!ShowReview(options))
+            return;
+        var objective = await SaveDraft(hub, token);
+        if (objective is null)
+            throw new InvalidOperationException("Scrivere l'obiettivo della nuova indagine.");
+        var state = await hub.StartInvestigationAsync(new(objective.Value, options.Mode, options.Limits,
+            options.Mode == InvestigationMode.Bounded ? scope : []), token);
+        if (state.SessionId != session?.Id)
+            throw new InvalidDataException("Indagine associata a un dispositivo inatteso.");
+        if (state.Mode == InvestigationMode.Bounded)
+            locallyGrantedInvestigation = state.Id;
+        ApplyInvestigation(state);
+        promptedReview = objective;
+        await ReviewTurn(hub, token, objective.Value, false, state.Id);
+    });
+
+    private async void InvestigationAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string action })
+            return;
+        if (action == "answer")
+        {
+            await RunAsync(async (hub, token) =>
+            {
+                var answer = await SaveDraft(hub, token);
+                if (answer is not null)
+                    pendingInvestigationAnswer = answer;
+                if (pendingInvestigationAnswer is not { } saved)
+                    throw new InvalidOperationException("Scrivere la risposta nel campo della conversazione.");
+                ApplyInvestigation(await hub.AnswerInvestigationAsync(saved, token));
+                pendingInvestigationAnswer = null;
+            });
+            return;
+        }
+        if (action == "review")
+        {
+            promptedReview = null;
+            EvaluateInvestigation();
+            return;
+        }
+        if (action is "revoke" or "pause" or "end")
+        {
+            locallyGrantedInvestigation = null;
+            diagnostic?.Cancel();
+        }
+        if (client is not { } hub || connection is not { } lifetime)
+            return;
+        try
+        {
+            var updated = await hub.ChangeInvestigationAsync(action, lifetime.Token);
+            if (action == "resume")
+                promptedReview = null;
+            ApplyInvestigation(updated);
+            EvaluateInvestigation();
+        }
+        catch (Exception ex) when (IsOperationError(ex)) { if (ReferenceEquals(client, hub)) model.Status = Describe(ex); }
+    }
+
+    private async Task SyncInvestigation(HubClient hub, CancellationToken token)
+    {
+        var state = await hub.InvestigationAsync(token);
+        token.ThrowIfCancellationRequested();
+        ApplyInvestigation(state);
+        EvaluateInvestigation();
+    }
+
+    private void ApplyInvestigation(DiagnosticInvestigation? state)
+    {
+        if (state?.Id != investigation?.Id || state?.Stage != InvestigationStage.AwaitingTechnician)
+            pendingInvestigationAnswer = null;
+        investigation = state;
+        if (state is null)
+            model.InvestigationText = "";
+        else
+        {
+            var stage = state.Stage switch
+            {
+                InvestigationStage.Ready => "Pronta",
+                InvestigationStage.Running => "Assistente in elaborazione",
+                InvestigationStage.AwaitingOperations => "Proposta diagnostica",
+                InvestigationStage.AwaitingResults => "Letture autorizzate in corso",
+                InvestigationStage.AwaitingReview => "Risultati da revisionare",
+                InvestigationStage.AwaitingTechnician => "In attesa della tua risposta",
+                InvestigationStage.Paused => "In pausa",
+                _ => "Terminata"
+            };
+            var grantEnd = session is { } device && device.ExpiresAt < state.ExpiresAtUtc ? device.ExpiresAt : state.ExpiresAtUtc;
+            var grant = state.Id == locallyGrantedInvestigation && !state.ScopeRevoked &&
+                state.Stage != InvestigationStage.Ended && state.ExpiresAtUtc > DateTimeOffset.UtcNow
+                ? $" · Ambito autorizzato {string.Join(", ", state.Scope.Select(x => x.Id))} fino alle {grantEnd.ToLocalTime():HH:mm}"
+                : "";
+            model.InvestigationText = $"{stage} · turni {state.Rounds}/{state.Limits.Rounds} · letture {state.Executions}/{state.Limits.Executions}{grant}\n{state.Reason}".Trim();
+            if (state.Stage is InvestigationStage.Paused or InvestigationStage.Ended)
+                diagnostic?.Cancel();
+        }
+        UpdateActions();
+    }
+
+    private async void EvaluateInvestigation()
+    {
+        if (busy || current is null || investigation is not { } state || state.SessionId != session?.Id ||
+            state.ExpiresAtUtc <= DateTimeOffset.UtcNow)
+            return;
+        if (state.Stage == InvestigationStage.AwaitingOperations && state.Id == locallyGrantedInvestigation &&
+            !state.ScopeRevoked && proposal is { } candidate && state.ProposalRunId == candidate.RunId &&
+            attemptedProposal != candidate.RunId && candidate.Operations.All(x =>
+                state.Scope.Any(y => x.Id == y.Id && x.Version == y.Version)))
+        {
+            attemptedProposal = candidate.RunId;
+            await ExecuteDiagnostics(candidate, automatic: true);
+        }
+        else if (state.Stage is InvestigationStage.AwaitingReview or InvestigationStage.Ready &&
+            state.PendingTrigger is { } trigger && promptedReview != trigger)
+        {
+            promptedReview = trigger;
+            await RunAsync((hub, token) => ReviewTurn(hub, token, trigger, false, state.Id,
+                includeImages: trigger == state.ObjectiveId));
+        }
+    }
+
+    private async void CancelAi_Click(object sender, RoutedEventArgs e)
+    {
+        if (client is not { } hub || connection is not { } lifetime)
+            return;
+        try { await hub.CancelAiAsync(lifetime.Token); }
+        catch (Exception ex) when (IsOperationError(ex)) { if (ReferenceEquals(client, hub)) model.Status = Describe(ex); }
+    }
+
+    private void ApplyProposal(DiagnosticProposal? value)
+    {
+        proposal = value;
+        model.ProposalText = value is null ? "" : "Proposta AI · " +
+            string.Join(" · ", value.Operations.Select(x => DiagnosticRegistry.Require(x).Description));
+        UpdateActions();
+    }
+
+    private async void Diagnostics_Click(object sender, RoutedEventArgs e) => await ExecuteDiagnostics(null);
+
+    private async void Proposal_Click(object sender, RoutedEventArgs e)
+    {
+        if (proposal is { } proposed)
+            await ExecuteDiagnostics(proposed);
+    }
+
+    private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false) => RunAsync(async (hub, token) =>
+    {
+        if (session is not { Approved: true, CaseId: { } caseId } approved || current?.Id != caseId)
+            return;
+        var selected = proposed is null
+            ? model.Capabilities.Where(x => x.Selected).Select(x => x.Capability).ToArray()
+            : proposed.Operations.Select(DiagnosticRegistry.Require).ToArray();
+        var state = investigation is { } view && view.SessionId == approved.Id &&
+            view.Stage is InvestigationStage.Ready or InvestigationStage.AwaitingOperations ? view : null;
+        if (state?.Mode == InvestigationMode.Manual && proposed is not null)
+            selected = selected.Take(1).ToArray();
+        if (state?.Mode == InvestigationMode.Manual && selected.Length > 1)
+            throw new InvalidOperationException("In modalità manuale selezionare una sola lettura.");
+        if (selected.Length == 0)
+            throw new InvalidOperationException("Selezionare almeno una capacità.");
+        if (pendingResults.Count + selected.Length > 28)
+            throw new InvalidOperationException("Reinviare i risultati in attesa prima di avviare altre operazioni.");
+        string? repeatReason = null;
+        if (!automatic && state is not null && selected.Any(x => state.Executed.Contains(x.Id)))
+        {
+            var reason = new RepeatDiagnosticWindow { Owner = this };
+            if (!ShowReview(reason))
+                return;
+            repeatReason = reason.Reason;
+        }
+        var scope = string.Join("\n", selected.Select(x => $"• {x.Description} ({x.Id} v{x.Version}, 15 s)"));
+        if (!automatic && MessageBox.Show(this, $"Caso {model.CaseTitle}\n\nLettura locale con i diritti correnti. Parametri: nessuno. I risultati saranno inviati a Hub.\n\n{scope}",
+            "Approvazione diagnostica", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+            return;
+
+        var empty = DiagnosticRunner.Empty;
+        var operations = selected.Select(x => new DiagnosticSelection(x.Id, x.Version, empty)).ToArray();
+        var permits = await hub.ApproveDiagnosticsAsync(operations, proposed?.RunId, token, state?.Id, !automatic, repeatReason);
+        if (proposed is not null) ApplyProposal(null);
+        if (permits.Length != operations.Length || !permits.Select(x => x.Operation.Id).SequenceEqual(operations.Select(x => x.Id)) ||
+            permits.Any(x => x.CaseId != caseId || x.SessionId != approved.Id || x.ProposalRunId != proposed?.RunId || x.InvestigationId != state?.Id ||
+                !selected.Contains(DiagnosticRegistry.Require(x.Operation))))
+            throw new InvalidDataException("Le operazioni restituite da Hub non corrispondono all'approvazione.");
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        diagnostic = cancel;
+        UpdateActions();
+        try
+        {
+            foreach (var permit in permits)
+            {
+                token.ThrowIfCancellationRequested();
+                model.Status = $"Diagnostica · {DiagnosticRegistry.Require(permit.Operation).Description}";
+                if (state is not null && !cancel.IsCancellationRequested)
+                    await hub.VerifyInvestigationPermitAsync(permit.Id, token);
+                var result = await runner.RunAsync(permit, caseId, approved.Id, true, cancel.Token);
+                token.ThrowIfCancellationRequested();
+                pendingResults.Add((permit, result));
+            }
+            await SendPending(hub, token);
+        }
+        finally
+        {
+            if (ReferenceEquals(diagnostic, cancel))
+                diagnostic = null;
+            UpdateActions();
+        }
+    });
+
+    private async void Resubmit_Click(object sender, RoutedEventArgs e) => await RunAsync(SendPending);
+
+    private async Task SendPending(HubClient hub, CancellationToken token)
+    {
+        var expired = pendingResults.RemoveAll(x => x.Permit.ExpiresAtUtc <= DateTimeOffset.UtcNow);
+        foreach (var pending in pendingResults.ToArray())
+        {
+            await hub.SubmitDiagnosticAsync(pending.Result, token);
+            token.ThrowIfCancellationRequested();
+            pendingResults.Remove(pending);
+        }
+        model.Status = expired == 0 ? "Risultati diagnostici sincronizzati."
+            : $"{expired} risultati non inviati per scadenza. Per raccoglierli di nuovo serve approvazione.";
+        Refresh(await hub.CaseAsync(token));
+    }
+
+    private void CancelDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        locallyGrantedInvestigation = null;
+        diagnostic?.Cancel();
+    }
+
+    private async void LoadImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ImageEntry image })
+            await RunAsync(async (hub, token) => image.Bitmap = ImageEntry.Decode(await hub.ImageAsync(image.Id, token)));
+    }
+
+    private async void Screenshot_Click(object sender, RoutedEventArgs e) => await RunAsync(async (hub, token) =>
+    {
+        var capture = pendingScreenshot;
+        if (capture is null)
+        {
+            var choice = new CaptureChoiceWindow(screens.Displays()) { Owner = this };
+            if (!ShowReview(choice))
+                return;
+            var bytes = await CaptureWithoutWorkbench(choice.Display, token);
+            if (choice.SelectRegion)
+            {
+                var region = new CapturePreviewWindow(bytes, true) { Owner = this };
+                if (!ShowReview(region) || region.SelectedPng is not { } cropped)
+                    return;
+                bytes = cropped;
+            }
+            capture = (Guid.NewGuid(), bytes);
+        }
+        var preview = new CapturePreviewWindow(capture.Value.Bytes, false) { Owner = this };
+        if (!ShowReview(preview))
+        {
+            pendingScreenshot = null;
+            return;
+        }
+        token.ThrowIfCancellationRequested();
+        pendingScreenshot = capture;
+        await hub.UploadAsync(capture.Value.Id, capture.Value.Bytes, token);
+        token.ThrowIfCancellationRequested();
+        pendingScreenshot = null;
+        Refresh(await hub.CaseAsync(token));
+    });
+
+    private async Task<byte[]> CaptureWithoutWorkbench(DisplayArea display, CancellationToken token)
+    {
+        var previous = WindowState;
+        WindowState = WindowState.Minimized;
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(450), token);
+            return ScreenshotSelection.Capture(screens, display, confirmed: true);
+        }
+        finally
+        {
+            WindowState = previous;
+        }
+    }
+
+    private bool ShowReview(Window dialog)
+    {
+        openReview = dialog;
+        try { return dialog.ShowDialog() == true; }
+        finally { openReview = null; }
+    }
+
+    private void CopyCode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string code } && code.Length > 0)
+        {
+            try { Clipboard.SetText(code); }
+            catch (System.Runtime.InteropServices.ExternalException) { model.Status = "Appunti non disponibili."; }
+        }
+    }
+
+    private async void Disconnect_Click(object sender, RoutedEventArgs e) => await DisconnectAsync();
+
+    private async Task DisconnectAsync()
+    {
+        var hub = client;
+        Reset(disposeClient: false);
+        if (hub is null)
+            return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try { await hub.DisconnectAsync(deadline.Token); }
+        catch (Exception ex) when (IsOperationError(ex))
+        {
+            if (client is null)
+                model.Status = "Sessione locale cancellata · revoca su Hub da verificare.";
+        }
+    }
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        if (!closing && client is not null)
+        {
+            e.Cancel = true;
+            closing = true;
+            await DisconnectAsync();
+            Close();
+            return;
+        }
+        base.OnClosing(e);
+    }
+
+    private void Reset(bool disposeClient = true)
+    {
+        watch?.Cancel();
+        connection?.Cancel();
+        connection?.Dispose();
+        connection = null;
+        diagnostic?.Cancel();
+        openReview?.Close();
+        if (disposeClient) client?.Dispose();
+        client = null;
+        session = null;
+        current = null;
+        pendingMessage = null;
+        pendingScreenshot = null;
+        pendingResults.Clear();
+        locallyGrantedInvestigation = null;
+        promptedReview = attemptedProposal = null;
+        ApplyInvestigation(null);
+        ApplyProposal(null);
+        model.Transcript.Clear();
+        model.Images.Clear();
+        foreach (var capability in model.Capabilities)
+            capability.Selected = false;
+        model.Streaming = model.Draft = model.CaseTitle = "";
+        model.CanPair = true;
+        model.HasSession = false;
+        model.Status = "Disconnesso";
+        UpdateActions();
+    }
+
+    private static bool IsOperationError(Exception ex) => ex is HubClientException or HttpRequestException
+        or OperationCanceledException or IOException or ArgumentException or InvalidOperationException
+        or System.Text.Json.JsonException or NotSupportedException;
+
+    private static string Describe(Exception ex) => ex switch
+    {
+        HttpRequestException => "Connessione HTTPS non riuscita. Verificare rete e certificato del Hub.",
+        OperationCanceledException => "Operazione interrotta o tempo scaduto.",
+        _ => ex.Message
+    };
+}

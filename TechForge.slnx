@@ -5,6 +5,7 @@
     <Project Path="src/TechForge.Core/TechForge.Core.csproj" />
     <Project Path="src/TechForge.Infrastructure/TechForge.Infrastructure.csproj" />
     <Project Path="src/TechForge.Mobile/TechForge.Mobile.csproj" />
+    <Project Path="src/TechForge.Workbench/TechForge.Workbench.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TechForge.Core.Tests/TechForge.Core.Tests.csproj" />

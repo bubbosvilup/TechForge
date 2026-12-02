@@ -1,6 +1,6 @@
-# TechForge Hub - Milestone 04
+# TechForge - Milestone 08
 
-Local-first, chat-first computer repair assistant for Windows x64, built with C#/.NET 10 LTS/WPF/MVVM. The conversation remains primary; technical forms and detailed records are optional. Hub owns SQLite, original images, provider credentials and context. Future Capture and Workbench clients will share its authorization layer; an embedded Kestrel server serves the universal browser client only when explicitly started.
+Local-first, chat-first computer repair assistant for Windows x64, built with C#/.NET 10 LTS/WPF/MVVM. The conversation remains primary; technical forms and detailed records are optional. Hub owns SQLite, original images, provider credentials and context. The universal browser client and the portable Windows Workbench share the embedded Hub and its authorization layer. The listener starts only on operator request.
 
 ## Build and launch
 
@@ -53,7 +53,7 @@ Responses stream visibly and save locally with provider/model, completion state 
 
 After a successful response, an enabled compatible model can return strict `memory-1` proposals for device/title information, symptoms, observations, hardware, important results, hypotheses, next actions, classifications, interventions and outcomes. Every item records actual same-case source IDs, quote, evidence category, confidence, extraction UTC time, provider/model and schema version.
 
-Grounded, non-conflicting text-derived metadata/observations apply automatically without a modal approval. Hypotheses remain hypotheses; proposed tests do not become completed tests. Image-only recognition, unsupported assertions, confirmed findings/outcomes and conflicts require review. Existing verified fields are preserved. No available machine collector exists, so model claims of machine-collected provenance are downgraded and reviewed. Memory failure leaves the normal response intact.
+Grounded, non-conflicting text-derived metadata/observations apply automatically without a modal approval. Hypotheses remain hypotheses; proposed tests do not become completed tests. Image-only recognition, unsupported assertions, confirmed findings/outcomes and conflicts require review. Existing verified fields are preserved. Workbench diagnostic messages can support machine-collected provenance when the outgoing evidence contains the real source and quote. Machine-supported memory requires review. Memory failure leaves the normal response intact.
 
 The optional context panel includes memory cards with **Fonti**, **Conferma / correggi** and **Scarta**. Corrections append a technician note and a replacement memory item, retaining original messages, sources, old value and supersession. A title may be enriched while provisional; an explicitly renamed title is protected. Outcomes stay independent of case closure.
 
@@ -63,7 +63,7 @@ Schema v2 transactionally migrates v1, adding TechnicalMemory, AiRuns and AiUsag
 
 Responses adapters use `stream:true`, `store:false`; OpenRouter Chat Completions uses stateless messages and streaming. All reconstruct local context and use no provider-hosted conversation IDs. **store:false is not a promise of zero provider retention**; abuse-monitoring, temporary retention and upstream model/provider terms may still apply. OpenRouter routing is explicit with required parameters and fallbacks disabled. Review [provider contracts and sources](docs/AI_ENGINE.md).
 
-## Verification and limitations
+## Previous verification and limitations
 
 Release solution build: **0 warnings, 0 errors**. **110 automated tests pass**, retaining all 30 earlier tests with schema-version assertions advanced to v2. New coverage includes mocked HTTP/SSE/multimodal requests, provider errors, cancellation, duplicate prevention, cross-case concurrency, assistant/usage persistence, crash recovery, context budgets/redaction, memory validation/conflicts/correction, v1 migration and real Windows DPAPI protection. Test providers exist only in tests; no paid live calls are part of the suite.
 
@@ -71,8 +71,22 @@ Manual WPF verification used an isolated temporary root: existing case notes/ima
 
 Remaining limits: OpenRouter capabilities/prices are catalog metadata and upstream availability can vary; positive additional fee categories outside configured ceilings currently block a model; optional OpenAI API capabilities remain explicit declarations; only PNG/JPEG ingestion; basic Markdown rather than a full HTML renderer; no image-pixel redaction; context uses a character budget rather than exact tokenizer counts; image-only memory recognition requires review; partial streams may lose their final sub-second checkpoint on a crash. Broad DPI and authenticated live-inference acceptance still need testing. Public catalog discovery was verified without a key or customer content; isolated WPF settings and live catalog refresh were inspected.
 
-Embedded Hub networking and a shared Capture/browser Workbench are implemented. No portable executable, shell/remote execution, persistent customer-device agent, embeddings, full analytics, PDF reports, encrypted backups or time tracking was added. Nothing was committed, pushed, published or externally registered.
+The shared Hub serves Capture, browser Workbench and portable Windows Workbench. Hub continues to own the database, attachments and AI engine.
 
 See [specification](docs/PROJECT_SPEC.md), [architecture](docs/ARCHITECTURE.md), [AI design](docs/AI_ENGINE.md), [authentication](docs/AUTHENTICATION.md) [providers](docs/PROVIDERS.md) and [roadmap](docs/ROADMAP.md).
 
 Milestone 04 verification: real loopback Kestrel integration/security tests passed with synthetic data and mocked providers. Manual WPF controls/start/default endpoint were checked in an isolated root. Browser verification was blocked by unavailable browser connector/unsupported native Firefox URL policy; visual browser, phone camera/QR, tray restore, broad DPI, trusted LAN TLS and authenticated live inference acceptance remain unperformed. The owned preview was stopped and its port closed. This is not a claim of end-to-end laboratory deployment.
+
+## Portable Workbench verification
+
+Milestone 05 adds repair-case HTTPS pairing, synchronized chat, local diagnostic approval and result provenance, screenshot preview and attachment, and structured OpenRouter proposals. See [publishing and the authorized-device acceptance checklist](docs/WORKBENCH.md) and [diagnostic contracts](docs/DIAGNOSTIC_CAPABILITIES.md). The development workstation was used for compile, packaging and synthetic automated testing. Workbench execution and physical/live acceptance remain pending.
+
+## Laboratory intelligence
+
+Analytics and Knowledge Base are local Hub desktop workspaces with source navigation, full-text search and an additive schema v3. See [metrics and manual acceptance](docs/ANALYTICS.md) and [knowledge and retrieval](docs/KNOWLEDGE_ENGINE.md).
+
+## Historical reasoning
+
+Hub can retrieve and review bounded historical evidence, and Intelligence adds a separate desktop conversation for local archive questions. See [historical retrieval](docs/HISTORICAL_RAG.md) and [Intelligence](docs/INTELLIGENCE.md).
+
+The desktop import workspace stages ChatGPT exports and supported documents locally, then lets the operator associate selected ranges with repair cases or technical references. See [conversation import and manual acceptance](docs/CONVERSATION_IMPORT.md) and [import privacy](docs/IMPORT_PRIVACY.md).

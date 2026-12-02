@@ -18,6 +18,15 @@ public partial class App : Application
             services.Configure<LocalDataOptions>(context.Configuration.GetSection("LocalData"));
             services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<LocalDataOptions>>().Value);
             services.AddSingleton<SqliteRepairRepository>();
+            services.AddSingleton<IConversationImportStore>(p=>p.GetRequiredService<SqliteRepairRepository>());
+            services.AddSingleton<ConversationImportParser>();
+            services.AddSingleton<ConversationImportService>();
+            services.AddSingleton<ImportAnalysisService>();
+            services.AddSingleton<IHistoricalReader>(p=>p.GetRequiredService<SqliteRepairRepository>());
+            services.AddSingleton<IIntelligenceStore>(p=>p.GetRequiredService<SqliteRepairRepository>());
+            services.AddSingleton<HistoricalContext>();
+            services.AddSingleton<IntelligenceEngine>();
+            services.AddSingleton<ILaboratoryIntelligence>(p=>p.GetRequiredService<SqliteRepairRepository>());
             services.AddSingleton<HubEvents>();services.AddSingleton<DeviceSessions>();
             services.AddSingleton<IRepairRepository>(p=>new ObservableRepository(p.GetRequiredService<SqliteRepairRepository>(),p.GetRequiredService<HubEvents>()));
             services.AddSingleton<IAiRunStore>(p=>p.GetRequiredService<SqliteRepairRepository>());
