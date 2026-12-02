@@ -1,0 +1,82 @@
+# D02 verification record
+
+## Owner-authorized checkpoint and pause
+
+Development of this diagnostic subsystem is paused at the owner's request. The owner authorized committing and pushing the D01–D04 work to `feature/diagnostics-v2`; no merge to/from main is part of this checkpoint. Integration will be reviewed separately. Latest verified isolated build has zero warnings/errors and 167 passing tests. D04 native execution remains disabled pending the documented binary eligibility and Windows file/volume identity gates. Earlier no-commit statements below describe the implementation-stage state before this explicit authorization.
+
+## D04 verification — 2026-12-01
+
+| Check | Actual evidence |
+| --- | --- |
+| Baseline | 116 passed, 0 failed/skipped. First invocation aborted after 98 due test-host communication; subsequent complete baseline passed 116. |
+| D04 build | Isolated solution succeeded, 0 warnings, 0 errors |
+| Automated suite | **167 passed, 0 failed, 0 skipped**; 51 new benchmark cases, existing 116 retained |
+| Locked restore | Succeeded; no package/lock changes |
+| Production catalog | 12 registrations: three hardware, four storage, five benchmark |
+| Binary acquisition | Official v2.3 ZIP downloaded to ignored test obj; published SHA256 matched; amd64 entry hashed from archive stream. No binary executed. |
+| Active benchmark integration | Unavailable by explicit composition and resolver gate; native file/volume identity implementation and binary licensing review outstanding |
+| Real benchmark/file preparation/load | Not performed; no benchmark-sized file created |
+| Process/file safety verification | Mock processes and memory file identities only; native filesystem race resistance/job containment not established |
+| WPF | Original shell manually in use with hardware monitoring was left alone after the UI user-input guard intervened. A separate isolated-output instance was inspected idle: D04 header, Benchmark navigation, volume/profile/file/repetition/duration controls, separate consents, empty results and unavailable reason; Tab reached duration input. No collection/benchmark initiated. Verification instance closed, user's original instance left open. Contrast issue found in checkboxes and corrected; physical DPI/minimum-size and populated live results remain pending. |
+| Repository | feature/diagnostics-v2; changes only in four diagnostic directories; no tracked root/Hub/AI/Mobile/App/Workbench changes, no commit/push/merge |
+
+New cases cover profile/session limits, exact documented argument generation, read/preparation separation, one-use exact grants, raw/network/path denial, safe XML/DTD/oversize/mixed/partial rejection, MBps/MiBps/IOPS/latencies, aggregation/comparison, critical/degradation/unknown health, fresh identity/free-space/filesystem/topology checks, file ownership/replacement/reparse/cleanup/interrupted preparation, PE architecture/digest checks, mocked startup/exit/output-overflow/timeout/cancellation and awaited termination, metadata-only plan, unavailable production resolver, injected complete/partial/cancelled workflow and fixture UI idle behavior. Thermal policy is fixture-tested with an explicitly validated device-specific limit; no universal threshold or production temperature source is claimed.
+
+No live compatibility, successful native execution, native cleanup race resistance, full process containment, storage reliability, data integrity, customer outcome or CrystalDiskMark numerical parity has been established. Pending stages are explicit in ACCEPTANCE.md and BENCHMARK_SAFETY.md.
+
+The original default-output build was blocked by the user-open Center holding its DLL (MSB3021/MSB3027). Final verification used a separate ignored artifacts root without closing that window:
+
+```powershell
+$env:DOTNET_ROOT = "$PWD/tests/TechForge.Diagnostics.Tests/obj/sdk"
+& "$env:DOTNET_ROOT/dotnet.exe" restore docs/diagnostics-v2/TechForge.Diagnostics.slnx --locked-mode --artifacts-path tests/TechForge.Diagnostics.Tests/obj/d04-verification
+& "$env:DOTNET_ROOT/dotnet.exe" build docs/diagnostics-v2/TechForge.Diagnostics.slnx --no-restore --artifacts-path tests/TechForge.Diagnostics.Tests/obj/d04-verification
+& "$env:DOTNET_ROOT/dotnet.exe" test docs/diagnostics-v2/TechForge.Diagnostics.slnx --no-build --artifacts-path tests/TechForge.Diagnostics.Tests/obj/d04-verification
+```
+
+## D03 verification — 2026-12-01
+
+| Check | Actual result |
+| --- | --- |
+| Pre-implementation D02 baseline | Build clean; 84 passed, 0 failed/skipped |
+| Final locked restore | Succeeded, all existing dependency locks retained, no new package |
+| Final D03 x64 Debug build | Succeeded, **0 warnings, 0 errors** |
+| Final isolated automated suite | **116 passed, 0 failed, 0 skipped**, approximately 3 seconds |
+| Existing Hub/AI/Mobile/App/Workbench/root solution | No tracked changes; all source/doc changes confined to diagnostic directories |
+| Commit/push/merge | None |
+| Actual disk/volume enumeration, WMI storage collectors | Not executed |
+| Physical disk handles / live ATA or NVMe requests | Not opened/issued |
+| Kernel drivers / Professional sensor activation | Not activated |
+| Hardware/bridge/controller compatibility acceptance | Not performed; synthetic verification is not live acceptance |
+
+New tests cover the four storage schemas, opaque session IDs/renewal, wrong/unknown requests, Standard/approved direct separation, one-use exact tool/disk authorization, cached analysis with original execution/time, removal before/during reads, privacy of private fingerprints/Identify serial words, ATA checksums/thresholds/raw values/unknown vendor attributes, NVMe 128-bit units/sentinel/malformed logs, unknown/attention/critical findings, no protocol fallback/SMART enable, query allowlists/offset/status validation, explicit multi-disk/spanned/unmatched volume association, cancellation/desktop shutdown, bounded JSON and Storage view-model consent/search/export. Existing tests remain, with the old “Storage is upcoming” navigation assertion updated to Benchmark because Storage is now implemented.
+
+The production-composed WPF shell was launched idle. Observed: D03 heading, preserved home/Hardware navigation, Storage page opens with no collection, empty disk selector, disabled Windows/SMART/analysis/export actions before enumeration, separate NVMe/Windows and ATA tables, explicit scope/availability text, dark styling, scrollable content and keyboard Tab reaching search. No Enumera/Inspect/SMART/Start action or advanced profile was activated. The window was closed. Minimum-size/multiple physical DPI and populated live device UI remain manual acceptance; no display/security settings were changed.
+
+Known limitations: cooperative native deadlines; Windows logical disk objects may represent virtual/RAID devices; no physical-member inference; private OS identity revalidation cannot guarantee immunity to adversarial identity reuse/hotplug races; only native SATA and Windows native NVMe paths are eligible; no USB/RAID/Spaces/legacy PATA passthrough, vendor SSD raw profile or complete NVMe Identify path. ATA normalized/raw tables do not establish universal units or Good health. New source is independently implemented; CDI MIT notice and existing MPL/other attribution materials remain. No CrystalDiskInfo parity or live acceptance is claimed.
+
+## Historical D02 verification
+
+Date: 2026-12-01. Branch: `feature/diagnostics-v2`.
+
+| Check | Actual result |
+| --- | --- |
+| D01 independent solution baseline | Build succeeded, 0 warnings/errors; 59 tests passed |
+| D02 locked restore | Succeeded; existing lock graph retained, no new packages |
+| Final D02 Debug x64 build | Succeeded, 0 warnings, 0 errors |
+| Final isolated tests | **84 passed, 0 failed, 0 skipped**, approximately 3 seconds |
+| Existing tracked application/root solution changes | None (`git diff --name-only` empty; diagnostic files remain uncommitted additions relative to base) |
+| File scope | Only src/TechForge.Diagnostics, src/TechForge.Diagnostics.Center, tests/TechForge.Diagnostics.Tests, docs/diagnostics-v2 |
+| Commit/push/merge | None |
+| Real Windows inventory/system/storage collectors | Not executed |
+| Actual NVML DLL/trust/vendor queries | Not executed; ABI/query behavior tested with managed synthetic exports |
+| LHM Computer/kernel/driver access | Not activated |
+| Live sensor monitoring | Not performed |
+| Physical accuracy/vendor compatibility/driver trust acceptance | Not established by mocked tests |
+
+Build/test commands reused the previously prepared ignored SDK 10.0.404 with DOTNET_ROOT and DOTNET_CLI_TELEMETRY_OPTOUT=1. The root global.json and solution were not modified. Exact commands are in [ACCEPTANCE.md](ACCEPTANCE.md).
+
+Coverage retains the 59 D01 tests and adds profile/default/no-probe policy, blocked LHM/Professional access, nonstandard snapshot grants, profile-bound monitoring grants, independent backend availability/failure/no-retry, selection-based access minimization, descendant selection and GUID normalization, OS counter arithmetic/reset/missing values, storage identity privacy, NVML ABI/units/missing/error/denied/supported event flags, no control/serial/process export binding, initialization/shutdown cleanup, concrete backend concurrency/cancellation, partial-router cancellation, graph selection/row retention, inventory-only UI behavior, reported-event information findings and repeated maximum-topology regression.
+
+The D02 WPF shell was launched idle with production composition but no collectors invoked. Observed: Standard default, “Nessuna raccolta eseguita”, Italian access scope, disabled export before results, dark theme, profile selector/status, requirements expander, Hardware navigation, empty hierarchy/table, monitoring/search/filter/chart controls, and Tab reaching the duration field. No collection/snapshot/start control or advanced profile activation was invoked. The window was closed afterward. D01 had also checked maximization; D02 minimum-size/multiple physical DPI sessions and populated live UI remain manual acceptance. No global display/security setting was changed.
+
+Known limitations: cooperative rather than hard native deadlines; optional System32 NVML only, with cached trust requirements and field-specific consumer/WDDM support; first GPU fan intended RPM only; no hotspot/GPU voltage, CPU thermal/power/voltage, motherboard sensors/fans or AMD/Intel GPU telemetry; no validated Professional implementation; no persistent device identity or automatic inventory/sensor merge; bounded/truncated output must not be interpreted as complete coverage. No HWiNFO parity, successful repair, live sensor validation or shipping-license clearance is claimed.
