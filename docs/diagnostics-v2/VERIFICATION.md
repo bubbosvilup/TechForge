@@ -80,3 +80,24 @@ Coverage retains the 59 D01 tests and adds profile/default/no-probe policy, bloc
 The D02 WPF shell was launched idle with production composition but no collectors invoked. Observed: Standard default, “Nessuna raccolta eseguita”, Italian access scope, disabled export before results, dark theme, profile selector/status, requirements expander, Hardware navigation, empty hierarchy/table, monitoring/search/filter/chart controls, and Tab reaching the duration field. No collection/snapshot/start control or advanced profile activation was invoked. The window was closed afterward. D01 had also checked maximization; D02 minimum-size/multiple physical DPI sessions and populated live UI remain manual acceptance. No global display/security setting was changed.
 
 Known limitations: cooperative rather than hard native deadlines; optional System32 NVML only, with cached trust requirements and field-specific consumer/WDDM support; first GPU fan intended RPM only; no hotspot/GPU voltage, CPU thermal/power/voltage, motherboard sensors/fans or AMD/Intel GPU telemetry; no validated Professional implementation; no persistent device identity or automatic inventory/sensor merge; bounded/truncated output must not be interpreted as complete coverage. No HWiNFO parity, successful repair, live sensor validation or shipping-license clearance is claimed.
+
+## UX and interpretation verification, 2026-12-02
+
+Both solutions built with .NET SDK 10.0.404, zero warnings/errors. Main: 166/166 passed. Diagnostics: 207/207 passed, including 40 new cases; total 373/373. No hardware query or elevated operation was used. WPF synthetic layout/render tests cover three window sizes and 100/125/150 percent layout transforms; actual Windows DPI/device acceptance remains separate. Idle native launches of both apps were observed, with an isolated temporary main-app data root. Details, staged procedure, failed intermediate checks and residual limitations: [ACCEPTANCE_FINDINGS.md](ACCEPTANCE_FINDINGS.md).
+
+Commands from repository root (use the temporary SDK executable if system `dotnet` has no SDK):
+
+```powershell
+dotnet build TechForge.slnx --no-restore
+dotnet test TechForge.slnx --no-build
+dotnet build docs/diagnostics-v2/TechForge.Diagnostics.slnx --no-restore
+dotnet test docs/diagnostics-v2/TechForge.Diagnostics.slnx --no-build
+dotnet run --no-build --project src/TechForge.Diagnostics.Center
+dotnet run --no-build --project src/TechForge.App
+```
+
+For an isolated main-app idle session, set `LocalData__DirectoryPath` to a new explicit temporary directory before launch. The Center does not create case records or collect hardware on startup. A temporary SDK was prepared at `%TEMP%\techforge-dotnet-sdk`; invoke `& "$env:TEMP\techforge-dotnet-sdk\dotnet.exe"` in place of `dotnet` on this environment and set `DOTNET_ROOT` to that directory for apphost launches.
+
+## UX iteration 2 verification (2026-12-02)
+
+Main build: zero warnings/errors, 166/166 tests. Diagnostics build: zero warnings/errors, 221/221 tests. Total 387/387, including 14 new regression cases above the 373-test baseline. The existing synthetic WPF test was extended for grouped RAM, schematic selection, exact 1280x720/1920x1080/2560x1440/3440x1440 renders, centered maximum width, 60/40 composition and narrow stacking. Images were inspected directly; the initially over-tall wide composition was revised. Unique temporary preview roots isolate each run. Physical DPI and real-device acceptance are separate. See [UX_ITERATION_2.md](UX_ITERATION_2.md) for all previews and the acceptance boundary. No native transport, interpretation, authorization or benchmark gate was changed in this iteration.

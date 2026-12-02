@@ -42,6 +42,7 @@ public sealed partial class SensorRow : ObservableObject
     private static string Format(double? value) => value?.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture) ?? "—";
 }
 public sealed record InventoryBranch(string Label, IReadOnlyList<InventoryBranch> Children, string? HardwareId = null);
+public sealed record SensorFilter(string Value, string Label);
 public sealed record AccessProfileChoice(HardwareAccessProfile Value, string Label);
 
 public sealed partial class DiagnosticCenterViewModel : ObservableObject
@@ -54,10 +55,38 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     private DiagnosticResult? _lastSensorResult;
     private DiagnosticResult? _lastResult;
     private DiagnosticResult? _inventory;
+    private readonly SensorPresentationState _sensorPresentation = new();
+    [ObservableProperty] private string inventoryNotice = "Inventario non ancora raccolto";
     private string? _hierarchyKey;
     public ObservableCollection<SensorRow> Sensors { get; } = [];
+    public ObservableCollection<ComponentPresentation> Components { get; } = [];
+    public ObservableCollection<SensorMetric> Metrics { get; } = [];
+    [ObservableProperty] private ComponentPresentation? selectedComponent;
+    public bool HasComponents => Components.Count > 0;
+    public string ComputerSummary => HardwareDisplay.ComputerName(_inventory);
+    public bool HasInventory => _inventory?.Hardware.Count > 0;
+    public string MemorySummary => Components.FirstOrDefault(c => c.Category == "Memory")?.Model ?? "";
+    public string SystemSummary => string.Join(" · ", new[] { Components.FirstOrDefault(c => c.Category == "Cpu")?.Model, MemorySummary }.Where(s => !string.IsNullOrEmpty(s)));
+    public IReadOnlyList<ComponentPresentation> ExternalComponents => Components.Where(c => c.Category is "Storage" or "Battery").ToArray();
+    public IReadOnlyList<SensorMetric> OverviewMetrics => Metrics.Where(m => m.IsOverview).Take(8).ToArray();
+    public IReadOnlyList<SensorMetric> SelectedMetrics => Metrics.Where(m => m.Category == SelectedComponent?.Category).ToArray();
+    public IReadOnlyList<TelemetryGroup> SelectedTelemetryGroups => SelectedMetrics.GroupBy(m => m.DeviceId).Select(g => new TelemetryGroup("Telemetria · " + g.First().DeviceLabel, g.ToArray(), SelectedComponent?.Category != "Gpu")).ToArray();
+    public string NextStep => HasInventory ? "Seleziona un componente nello schema per esaminarlo." : Storage?.Disks.Count > 0 ? "Dischi disponibili. Rileva il computer per aggiungere CPU, memoria e grafica." : "Rileva i componenti. Nessuna verifica attiva viene avviata.";
+    partial void OnSelectedComponentChanged(ComponentPresentation? value) { OnPropertyChanged(nameof(SelectedMetrics)); OnPropertyChanged(nameof(SelectedTelemetryGroups)); }
+    [RelayCommand] private void SelectComponent(ComponentPresentation component) => SelectedComponent = component;
+    public void RefreshFreshness() { OnPropertyChanged(nameof(OverviewMetrics)); OnPropertyChanged(nameof(SelectedMetrics)); OnPropertyChanged(nameof(SelectedTelemetryGroups)); Storage?.RefreshFreshness(); foreach (var item in Components) item.RefreshFreshness(DateTimeOffset.UtcNow); }
+    private void RefreshPresentation()
+    {
+        string? selected = SelectedComponent?.Id; string? module = SelectedComponent?.SelectedModule?.Id;
+        Components.Clear(); foreach (var item in ComponentProjector.CreateOverview(_inventory, _lastSensorResult, _sensorPresentation.Readings).Where(c => c.Category != "Storage" || Storage?.Disks.Count is not > 0).Concat(Storage?.ComponentSummaries ?? [])) { item.IsRunning |= IsBusy; Components.Add(item); }
+        SelectedComponent = Components.FirstOrDefault(c => c.Id == selected) ?? Components.FirstOrDefault(c => c.Category == "Cpu") ?? Components.FirstOrDefault();
+        if (SelectedComponent is not null) SelectedComponent.SelectedModule = SelectedComponent.Modules.FirstOrDefault(m => m.Id == module);
+        Metrics.Clear(); foreach (var item in SensorMetric.Create(_sensorPresentation.Readings, _sensorPresentation.Hardware)) Metrics.Add(item);
+        OnPropertyChanged(nameof(SystemSummary)); OnPropertyChanged(nameof(ExternalComponents)); OnPropertyChanged(nameof(OverviewMetrics)); OnPropertyChanged(nameof(SelectedMetrics)); OnPropertyChanged(nameof(SelectedTelemetryGroups)); OnPropertyChanged(nameof(HasInventory)); OnPropertyChanged(nameof(MemorySummary)); OnPropertyChanged(nameof(HasComponents)); OnPropertyChanged(nameof(ComputerSummary)); OnPropertyChanged(nameof(NextStep)); RefreshFreshness();
+    }
     public ObservableCollection<InventoryBranch> Inventory { get; } = [];
     public IReadOnlyList<string> Categories { get; } = ["Tutte", .. DiagnosticInputs.Categories, "Firmware"];
+    public IReadOnlyList<SensorFilter> SensorFilters { get; } = [new("Tutti", "Tutti"), new("Load", "Utilizzo"), new("Temperature", "Temperatura"), new("Clock", "Frequenza"), new("Data", "Memoria"), new("Power", "Potenza"), new("Fan", "Ventola")];
     public IReadOnlyList<string> SensorTypes { get; } = ["Tutti", .. DiagnosticInputs.Types];
     public IReadOnlyList<AccessProfileChoice> AccessProfiles { get; } = [new(HardwareAccessProfile.Standard, "Standard"), new(HardwareAccessProfile.AdvancedSensors, "Sensori avanzati"), new(HardwareAccessProfile.Professional, "Professional · bloccato")];
     [ObservableProperty] private HardwareAccessProfile accessProfile;
@@ -75,7 +104,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     [ObservableProperty] private string overview = "Premere Raccogli per leggere l’inventario e uno snapshot. Nessun dato hardware viene raccolto all’avvio.";
     [ObservableProperty] private string durationSeconds = "10";
     [ObservableProperty] private string intervalMilliseconds = "1000";
-    [ObservableProperty] private string maxSamples = "30";
+    [ObservableProperty] private string maxSamples = "600";
     [ObservableProperty] private string outputBudgetBytes = "1048576";
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private IReadOnlyList<SensorStatistics> graphSeries = [];
@@ -99,11 +128,11 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     {
         _engine = engine; _interaction = interaction; Storage = storage; Benchmark = benchmark; RefreshCatalog();
         if (Benchmark is not null) Benchmark.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BenchmarkViewModel.IsBusy)) OnIsBusyChanged(IsBusy); };
-        if (Storage is not null) Storage.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StorageInspectorViewModel.IsBusy)) OnIsBusyChanged(IsBusy); };
+        if (Storage is not null) Storage.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StorageInspectorViewModel.IsBusy)) OnIsBusyChanged(IsBusy); if (e.PropertyName is nameof(StorageInspectorViewModel.HealthText) or nameof(StorageInspectorViewModel.Summary)) RefreshPresentation(); };
     }
     partial void OnAccessProfileChanged(HardwareAccessProfile value)
     {
-        _graphed.Clear(); SelectedHardwareId = null; _lastSensorResult = null; _rows.Clear(); RefreshRows(); RefreshInventory();
+        _graphed.Clear(); SelectedHardwareId = null; RefreshRows(); RefreshInventory(); RefreshPresentation();
         OnPropertyChanged(nameof(Scope)); RefreshCatalog();
         OnIsBusyChanged(IsBusy);
         Status = "Profilo selezionato; nessun accesso hardware eseguito.";
@@ -116,7 +145,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     partial void OnSensorTypeChanged(string value) => RefreshRows();
     partial void OnSearchChanged(string value) => RefreshRows();
     partial void OnIsBusyChanged(bool value)
-    { OnPropertyChanged(nameof(AnyBusy)); OnPropertyChanged(nameof(IsIdle)); CollectCommand.NotifyCanExecuteChanged(); InventoryCommand.NotifyCanExecuteChanged(); SnapshotCommand.NotifyCanExecuteChanged(); StartMonitoringCommand.NotifyCanExecuteChanged(); ResetStatisticsCommand.NotifyCanExecuteChanged(); ExportCommand.NotifyCanExecuteChanged(); StopCommand.NotifyCanExecuteChanged(); }
+    { foreach (var item in Components) item.IsRunning = value || Storage?.IsBusy == true && Storage.SelectedDisk?.Id == item.Id; OnPropertyChanged(nameof(AnyBusy)); OnPropertyChanged(nameof(IsIdle)); CollectCommand.NotifyCanExecuteChanged(); InventoryCommand.NotifyCanExecuteChanged(); SnapshotCommand.NotifyCanExecuteChanged(); StartMonitoringCommand.NotifyCanExecuteChanged(); ResetStatisticsCommand.NotifyCanExecuteChanged(); ExportCommand.NotifyCanExecuteChanged(); StopCommand.NotifyCanExecuteChanged(); }
     private bool CanStart() => !AnyBusy && AccessProfile != HardwareAccessProfile.Professional;
     private bool CanStop() => IsBusy;
     private bool CanExport() => !IsBusy && _lastResult is not null;
@@ -165,7 +194,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
             });
             input = WithoutNulls(input);
             _engine.Registry.Get("hardware.sensors.monitor").Validate(input);
-            var scope = $"{Scope} Monitoraggio locale: {DurationSeconds} s, intervallo {IntervalMilliseconds} ms, massimo {MaxSamples} campioni, budget {OutputBudgetBytes} byte. Categoria {Category}; tipo {SensorType}; hardware {SelectedHardwareLabel}. Sensori selezionati: {_graphed.Count} (zero = tutti nel filtro). Nessun carico artificiale. Avviare?";
+            var scope = $"{Scope} Monitoraggio locale: {DurationSeconds} s, intervallo {IntervalMilliseconds} ms, Categoria {Category}; tipo {SensorType}; hardware {SelectedHardwareLabel}. Sensori selezionati: {_graphed.Count} (zero = tutti nel filtro). Nessun carico artificiale. Avviare?";
             if (!_interaction.ConfirmMonitoring(scope)) return;
             var approval = _engine.ApproveMonitoring("hardware.sensors.monitor", input);
             await RunAsync(async token => Apply(await _engine.ExecuteAsync("hardware.sensors.monitor", input, approval,
@@ -183,7 +212,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
         IsBusy = true; Status = "Raccolta in corso…";
         using var cancellation = new CancellationTokenSource(); _active = cancellation;
         try { await action(cancellation.Token); }
-        catch (Exception ex) { Status = "Operazione non riuscita: " + ex.GetType().Name; }
+        catch (Exception ex) { Status = OperatorMessage.For(ex); Limitations = ex.ToString(); }
         finally { _active = null; IsBusy = false; }
     }
     [RelayCommand(CanExecute = nameof(CanStop))] private void Stop() => _active?.Cancel();
@@ -210,15 +239,26 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     private void Apply(DiagnosticResult result)
     {
         _lastResult = result;
-        if (result.ToolId == "hardware.inventory") { _inventory = result; RefreshInventory(); }
-        else { _lastSensorResult = result; RefreshRows(); RefreshInventory(); }
+        if (result.ToolId == "hardware.inventory")
+        {
+            if (result.Observations.Count > 0 && (result.State == CompletionState.Completed || _inventory is null))
+            { _inventory = result; InventoryNotice = "Inventario " + result.CompletedAt.ToLocalTime().ToString("dd/MM HH:mm") + (result.State == CompletionState.Completed ? "" : " · parziale"); }
+            else InventoryNotice = _inventory is null ? "Inventario non disponibile: ripetere la rilevazione" : "Inventario precedente conservato · ultima rilevazione incompleta";
+            RefreshInventory();
+        }
+        else if (result.ToolId.StartsWith("hardware.sensors.", StringComparison.Ordinal))
+        {
+            _sensorPresentation.Observe(result);
+            if (result.Sensors.Count > 0 || _lastSensorResult is null) _lastSensorResult = result;
+            RefreshRows(); RefreshInventory();
+        }
         Status = result.State switch { CompletionState.Completed => "Raccolta completata", CompletionState.Partial => "Dati parziali", CompletionState.Cancelled => "Annullato; dati parziali conservati", CompletionState.TimedOut => "Tempo massimo raggiunto", CompletionState.Rejected => "Richiesta rifiutata", _ => "Raccolta non riuscita" };
         Limitations = string.Join(Environment.NewLine, result.Limitations.Concat(result.Errors).Concat(result.Warnings));
         var capabilities = result.BackendCapabilities ?? [];
         BackendStatus = $"{ProfileLabel(result.AccessProfile)} · {(result.EffectivePrivilege == PrivilegeCategory.Elevated ? "processo già elevato" : "processo utente")}" +
             (capabilities.Count > 0 ? " · " + string.Join("; ", capabilities.Where(c => c.Availability is BackendAvailability.Available or BackendAvailability.PartiallyAvailable).Select(c => c.DisplayName)) : "");
         if (capabilities.Count > 0) BackendDetails = string.Join(Environment.NewLine, capabilities.Select(c => c.DisplayName + ": " + c.Reason));
-        Overview = BuildOverview(); ExportCommand.NotifyCanExecuteChanged();
+        Overview = BuildOverview(); RefreshPresentation(); ExportCommand.NotifyCanExecuteChanged();
     }
     private string BuildOverview()
     {
@@ -263,10 +303,10 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     private void RefreshRows()
     {
         if (_lastSensorResult is null) { Sensors.Clear(); GraphSeries = []; return; }
-        var current = _lastSensorResult.Sensors.Select(s => s.Id).ToHashSet();
+        var current = _sensorPresentation.Readings.Select(s => s.Id).ToHashSet();
         foreach (var expired in _rows.Keys.Where(k => !current.Contains(k)).ToArray()) _rows.Remove(expired);
         var visible = new List<SensorRow>();
-        foreach (var reading in _lastSensorResult.Sensors.Where(s => (Category == "Tutte" || s.Category == Category) &&
+        foreach (var reading in _sensorPresentation.Readings.Where(s => (Category == "Tutte" || s.Category == Category) &&
             IsWithinSelectedHardware(s.HardwareId) && (SensorType == "Tutti" || s.Type == SensorType) && (s.Label.Contains(Search, StringComparison.OrdinalIgnoreCase) || s.Type.Contains(Search, StringComparison.OrdinalIgnoreCase))))
         {
             if (!_rows.TryGetValue(reading.Id, out var row))
@@ -280,8 +320,8 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
             };
             _rows[row.Id] = row;
             }
-            var hardware = _lastSensorResult.Hardware.FirstOrDefault(h => h.Id == reading.HardwareId);
-            var parent = _lastSensorResult.Hardware.FirstOrDefault(h => h.Id == hardware?.ParentId);
+            var hardware = _sensorPresentation.Hardware.FirstOrDefault(h => h.Id == reading.HardwareId);
+            var parent = _sensorPresentation.Hardware.FirstOrDefault(h => h.Id == hardware?.ParentId);
             row.Update(reading, _lastSensorResult.Statistics.FirstOrDefault(s => s.SensorId == reading.Id), parent is null ? hardware?.Label ?? reading.Category : parent.Label + " / " + hardware!.Label);
             visible.Add(row);
         }
@@ -297,7 +337,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
         for (int depth = 0; depth < 8; depth++)
         {
             if (id == SelectedHardwareId) return true;
-            var parent = _lastSensorResult?.Hardware.FirstOrDefault(h => h.Id == id)?.ParentId;
+            var parent = _sensorPresentation.Hardware.FirstOrDefault(h => h.Id == id)?.ParentId;
             if (parent is null) return false; id = parent;
         }
         return false;

@@ -82,3 +82,11 @@ Compare only available fields with independently authorized vendor tools. Check 
 ## Export and completion
 
 For any authorized stage, explicitly export only to a user-approved temporary location, inspect valid JSON/profile/privilege/provenance/reasons and honor truncation. No automatic persistence or actual customer fixtures. Stop/close, confirm resource release and no continued monitoring. Every repeat requires a new explicit action and grant where applicable. No stress, repair, SMART, benchmark or remote operation is authorized by this procedure. No live hardware acceptance is claimed until separately authorized and actually performed.
+
+## UX owner review
+
+Use [ACCEPTANCE_FINDINGS.md](ACCEPTANCE_FINDINGS.md) for the recorded real observations, synthetic/native verification boundary and staged owner review. New inventory is identification only. Further real queries and elevated operations require owner authorization. No additional device acceptance has been inferred from the passing isolated tests. UI hierarchy/integration contracts: [UX_DESIGN.md](UX_DESIGN.md). SMART coverage/source rules: [SMART_INTERPRETATION.md](SMART_INTERPRETATION.md).
+
+## Iteration 2 visual review
+
+Iteration 1 was explicitly rejected after real owner inspection. Review the replacement motherboard schematic, adaptive columns, RAM grouping and state preservation using [UX_ITERATION_2.md](UX_ITERATION_2.md), including its four exact-size synthetic renders. Baseline tests passing do not imply owner acceptance. Current checks total 387; no real collection or elevated action is part of this iteration's verification.

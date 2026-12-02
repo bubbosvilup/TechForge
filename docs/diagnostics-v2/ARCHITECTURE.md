@@ -51,3 +51,11 @@ Results retain execution GUIDs, canonical parameters, UTC times, effective privi
 All monitoring remains bounded/in-memory. JSON export explicitly writes the last execution result, not a merged diagnostic session. Display-statistics reset preserves original exportable evidence. Mapping to future Workbench must preserve these as machine observations with provenance, not verified diagnoses/outcomes. No missing Workbench types are invented.
 
 See [TOOL_CONTRACTS.md](TOOL_CONTRACTS.md), [BACKEND_CAPABILITY_MATRIX.md](BACKEND_CAPABILITY_MATRIX.md), [THIRD_PARTY.md](THIRD_PARTY.md) and [ACCEPTANCE.md](ACCEPTANCE.md).
+
+## Diagnostic quality and UX checkpoint (2026-12-02)
+
+Presentation is now isolated in Center (`ComponentPresentation`, `ComponentProjector`, `HardwareDisplay`, `SensorMetric`, disk/volume presentations); original result records stay intact. `AtaModelInterpreter` adds model/firmware-gated derived storage fields, without changing tool IDs/input schemas or raw attributes. Workspace analysis retains historical warning/critical references through later reads and cancellation. Windows counter correlation requires a unique bidirectional documented association, not model/index inference. See [UX_DESIGN.md](UX_DESIGN.md) and [SMART_INTERPRETATION.md](SMART_INTERPRETATION.md). D06.1 and main/Hub/Workbench surfaces are untouched.
+
+## UX iteration 2 (2026-12-02)
+
+The first iteration was not accepted after the owner's actual inspection. The current composition replaces its strip with a Canvas/Viewbox motherboard schematic and native vector package illustrations. A centered adaptive 60/40 layout pairs it with useful selected details; external device cards follow below. One memory presentation groups modules and OS statistics without merging source hardware IDs. `SensorPresentationState` retains provider readings/execution IDs across scopes; inventory refresh/profile/navigation no longer clear existing observations. Native transport, SMART interpretation and authorization contracts are unchanged in this iteration. See [UX_DESIGN.md](UX_DESIGN.md) and [UX_ITERATION_2.md](UX_ITERATION_2.md).

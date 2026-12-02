@@ -53,3 +53,11 @@ Upstream notices include Aga.Controls (BSD, desktop-only component) and PawnIO.M
 D02 adds no NuGet dependency and preserves all three dependency lock files, the resolved 43-package inventory, and upstream license/notice materials. Windows APIs are supplied by Windows. NVIDIA NVML is an optional proprietary runtime supplied by an already installed driver, not a bundled DLL or copied implementation. Only interoperability declarations for documented queries are implemented; no NVIDIA header/source, CUDA toolkit, vendor installer or native binary is redistributed. Driver/runtime licensing and support remain those of the installed NVIDIA component. Sources: [official NVML reference](https://docs.nvidia.com/deploy/nvml-api/latest/nvml-api-reference.html), [documented queries](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html), [NVIDIA public interoperability header reference](https://github.com/NVIDIA/go-nvml/blob/main/pkg/nvml/nvml.h). A future bundled distribution would need a separate license decision and owner approval; D02 does not imply redistribution rights.
 
 No proprietary HWiNFO/CrystalDiskInfo/CrystalDiskMark code, assets or implementation was copied. Their mention only defines product inspiration.
+
+## UX/SMART research addition, 2026-12-02
+
+The pinned CDI revision was re-reviewed for temperature, power-on units, HDD media indicators and SSD/vendor exceptions; independent narrow rules and exact attribution are documented in [SMART_INTERPRETATION.md](SMART_INTERPRETATION.md). The existing MIT notice remains unchanged. smartmontools revision `9f83095a631ff71df44f8065c7a4a00134d3d404` database and decoding source identify GPL-2.0-or-later; no GPL source/database content was incorporated. No new dependency, lock change, relicensing or distribution approval. Earlier statements that no vendor heuristics were translated describe D03; this checkpoint adds the explicitly limited independent CDI-referenced profile, without copying its source implementation.
+
+## Iteration 2 original vectors
+
+`ComponentIllustration` and the motherboard composition are original native WPF geometry. No downloaded icons, photographs, external artwork, new package, license change or additional upstream interpretation is incorporated in this presentation iteration.

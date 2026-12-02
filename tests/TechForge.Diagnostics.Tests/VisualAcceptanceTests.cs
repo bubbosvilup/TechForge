@@ -1,0 +1,138 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using TechForge.Diagnostics.Center;
+using Xunit;
+
+namespace TechForge.Diagnostics.Tests;
+
+public sealed class VisualAcceptanceTests
+{
+    private static readonly string PreviewRoot = Path.Combine(Path.GetTempPath(), "TechForge-UX-synthetic-previews", Guid.NewGuid().ToString("N"));
+    [Fact] public async Task SyntheticWpfViewsRenderAtPracticalSizesAndScalingWithoutPrimaryHorizontalScroll()
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            dispatcher.BeginInvoke(async () =>
+            {
+                App? app = null; MainWindow? window = null;
+                try
+                {
+                    app = new App(); app.InitializeComponent();
+                    PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+                    var bindings = new BindingErrorListener(); PresentationTraceSources.DataBindingSource.Listeners.Add(bindings);
+                    var discovery = new DesignStorageDiscovery();
+                    var workspace = new StorageWorkspace(discovery, new FixtureReliability(), new FixtureProtocol(StorageProtocol.Nvme));
+                    var storageEngine = new DiagnosticEngine(new(StorageTool.Create(workspace)), new TestEnvironment());
+                    var interaction = new FixtureInteraction { Approve = true };
+                    var storage = new StorageInspectorViewModel(storageEngine, interaction, new TestEnvironment());
+                    var benchmark = new BenchmarkViewModel(storageEngine, new BenchmarkWorkspace(workspace), interaction);
+                    var engine = new DiagnosticEngine(new([new InventoryTool(new Iteration2Inventory()), new SensorsTool(new Iteration2SensorBackend(), false)]), new TestEnvironment());
+                    var vm = new DiagnosticCenterViewModel(engine, interaction, storage, benchmark);
+                    window = new MainWindow(vm) { Title = "SYNTHETIC DESIGN FIXTURE — NOT HARDWARE EVIDENCE", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+                    var content = (UIElement)window.Content; window.Content = null;
+                    var wrapper = new DockPanel { Background = window.Background }; var banner = new TextBlock { Text = "DATI SINTETICI DI DESIGN · NESSUNA OSSERVAZIONE REALE", Background = Brushes.DarkOrange, Foreground = Brushes.Black, Padding = new Thickness(10) };
+                    DockPanel.SetDock(banner, Dock.Top); wrapper.Children.Add(banner); wrapper.Children.Add(content); window.Content = wrapper;
+                    window.Show(); await dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    await Save(window, "empty");
+                    var settings = new MonitoringSettingsWindow(vm); settings.Show(); settings.UpdateLayout(); settings.Close();
+                    await vm.InventoryCommand.ExecuteAsync(null); Assert.Equal(7, vm.Components.Count); Assert.Equal(4, vm.Components.Single(c => c.Category == "Memory").Modules.Count);
+                    await vm.SnapshotCommand.ExecuteAsync(null);
+                    await dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    var memoryButton = Descendants<Button>(window).Single(b => b.DataContext is ComponentPresentation c && c.Category == "Memory" && b.Style == ((ComponentTopology)Descendants<ComponentTopology>(window).Single()).Resources["SchematicButton"]);
+                    memoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Equal("Memory", vm.SelectedComponent?.Category); Assert.Equal(4, vm.SelectedComponent!.Modules.Count);
+                    vm.SelectedComponent = vm.Components.Single(c => c.Category == "Cpu");
+                    foreach (var size in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
+                    {
+                        await SaveAtSize(window, wrapper, "overview-" + size.Item1 + "x" + size.Item2, size.Item1, size.Item2);
+                    }
+                    window.Width = 1440; window.Height = 960;
+                    await Save(window, "overview");
+                    foreach (var category in new[] { "Cpu", "Memory", "Gpu", "Motherboard" })
+                    {
+                        vm.SelectedComponent = vm.Components.First(c => c.Category == category); vm.Navigation = "Hardware";
+                        window.UpdateLayout(); Assert.Equal(category, vm.SelectedComponent.Category);
+                        await Save(window, category.ToLowerInvariant());
+                    }
+                    await vm.SnapshotCommand.ExecuteAsync(null);
+                    vm.Navigation = "Hardware";
+                    foreach (var expander in Descendants<Expander>(window).Where(e => e.Header?.ToString()?.Contains("Sensori:") == true)) expander.IsExpanded = true;
+                    window.UpdateLayout(); await Save(window, "monitoring-details");
+                    vm.Navigation = "Storage"; await storage.EnumerateCommand.ExecuteAsync(null); await storage.ReadSmartCommand.ExecuteAsync(null);
+                    window.UpdateLayout(); await Save(window, "storage");
+                    vm.Navigation = "Benchmark"; window.UpdateLayout(); await Save(window, "benchmark-unavailable");
+                    foreach (var size in new[] { (780d, 580d), (980d, 720d), (1220d, 850d) })
+                    foreach (double scale in new[] { 1d, 1.25, 1.5 })
+                    foreach (string page in new[] { "Panoramica", "Hardware", "Storage", "Benchmark" })
+                    {
+                        window.Width = size.Item1; window.Height = size.Item2; wrapper.LayoutTransform = new ScaleTransform(scale, scale); vm.Navigation = page;
+                        window.UpdateLayout();
+                        foreach (var scroll in Descendants<ScrollViewer>(window).Where(s => s.IsVisible && !HasAncestor<DataGrid>(s)))
+                            Assert.True(scroll.ExtentWidth <= scroll.ViewportWidth + 1, $"Horizontal overflow: {page} {size} {scale}: {scroll.ExtentWidth}/{scroll.ViewportWidth}");
+                    }
+                    Assert.DoesNotContain(bindings.Errors, message => message.Contains("BindingExpression path error", StringComparison.Ordinal) || message.Contains("Cannot convert", StringComparison.Ordinal));
+                    PresentationTraceSources.DataBindingSource.Listeners.Remove(bindings);
+                    completed.TrySetResult();
+                }
+                catch (Exception ex) { completed.TrySetException(ex); }
+                finally { window?.Close(); app?.Shutdown(); dispatcher.InvokeShutdown(); }
+            });
+            Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start();
+        await completed.Task.WaitAsync(TimeSpan.FromSeconds(60)); thread.Join(TimeSpan.FromSeconds(5));
+    }
+    private static async Task SaveAtSize(Window window, FrameworkElement content, string name, int width, int height)
+    {
+        window.Width = width; window.Height = height; window.UpdateLayout();
+        await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        // Render the content subtree at the requested size, independently of native window/monitor track limits.
+        content.Measure(new Size(width, height)); content.Arrange(new Rect(0, 0, width, height)); content.UpdateLayout();
+        var panel = Descendants<AdaptiveOverviewPanel>(content).Single();
+        Assert.Equal(panel.ActualWidth < AdaptiveOverviewPanel.StackedThreshold, panel.IsStacked);
+        if (panel.IsStacked)
+        {
+            var top = (FrameworkElement)VisualTreeHelper.GetChild(panel, 0); var bottom = (FrameworkElement)VisualTreeHelper.GetChild(panel, 1);
+            Assert.True(bottom.TranslatePoint(new Point(), panel).Y >= top.ActualHeight);
+        }
+        Assert.True(panel.ActualWidth <= 1760);
+        if (!panel.IsStacked)
+        {
+            var left = (FrameworkElement)VisualTreeHelper.GetChild(panel, 0); var right = (FrameworkElement)VisualTreeHelper.GetChild(panel, 1);
+            Assert.InRange(left.ActualWidth / (left.ActualWidth + right.ActualWidth), .599, .601);
+            Assert.InRange(left.TranslatePoint(new Point(), panel).X, -.1, .1);
+            Assert.True(right.TranslatePoint(new Point(), panel).X >= left.ActualWidth);
+        }
+        foreach (var scroll in Descendants<ScrollViewer>(content).Where(s => s.IsVisible && !HasAncestor<DataGrid>(s)))
+            Assert.True(scroll.ExtentWidth <= scroll.ViewportWidth + 1, "Primary horizontal overflow at " + name);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(content);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        string root = PreviewRoot; Directory.CreateDirectory(root);
+        using var output = File.Create(Path.Combine(root, name + ".png")); encoder.Save(output);
+    }
+    private static async Task Save(Window window, string name)
+    {
+        window.UpdateLayout(); await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); await Task.Delay(50); var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); bitmap.Render(window);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        string root = PreviewRoot; Directory.CreateDirectory(root);
+        using var output = File.Create(Path.Combine(root, name + ".png")); encoder.Save(output);
+    }
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); if (child is T value) yield return value; foreach (var descendant in Descendants<T>(child)) yield return descendant; } }
+    private static bool HasAncestor<T>(DependencyObject item) where T : DependencyObject
+    { for (var parent = VisualTreeHelper.GetParent(item); parent is not null; parent = VisualTreeHelper.GetParent(parent)) if (parent is T) return true; return false; }
+    private sealed class BindingErrorListener : TraceListener
+    {
+        public List<string> Errors { get; } = [];
+        public override void Write(string? message) { if (message is not null) Errors.Add(message); }
+        public override void WriteLine(string? message) => Write(message);
+    }
+}

@@ -36,6 +36,7 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
         if (!_disks.TryGetValue(id, out var selected)) throw new SensorBackendUnavailableException("Disco sconosciuto o sessione scaduta; enumerare di nuovo.");
         var current = await discovery.RevalidateAsync(selected.Target, token).ConfigureAwait(false);
         if (current is null) { _disks.Remove(id); _evidence.Remove(id); throw new SensorBackendUnavailableException("Disco rimosso o identità/topologia cambiata; nessun accesso diretto eseguito."); }
+        var previousFindings = _evidence.TryGetValue(id, out var previousEvidence) ? previousEvidence.Findings.Where(f => f.Severity is StorageHealth.Attention or StorageHealth.Critical).Select(f => f with { Explanation = f.Explanation.StartsWith("Riscontro precedente", StringComparison.Ordinal) ? f.Explanation : "Riscontro precedente conservato; questa lettura non ne conferma la risoluzione. " + f.Explanation }).ToArray() : [];
         var fields = new List<StorageField>
         {
             new("windows.health", "Salute riportata Windows", current.Disk.WindowsHealth, null, ValueOrigin.Reported, MeasurementAvailability.Available, "Windows MSFT_Disk.HealthStatus"),
@@ -43,13 +44,13 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
         }; var limits = current.Disk.Limitations.ToList();
         try { fields.AddRange(await reliability.ReadAsync(selected.Target, token).ConfigureAwait(false)); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex) { limits.Add("Contatori Windows non disponibili: " + ex.GetType().Name); }
+        catch (Exception ex) { limits.Add(ex is UnauthorizedAccessException ? "Contatori Windows: accesso negato dal provider." : "Contatori Windows non disponibili: errore del provider; nessuna associazione dedotta."); limits.Add("Reliability technical detail: " + ex.GetType().Name + ": " + ex.Message); }
         var attributes = new List<AtaSmartAttribute>(); string? raw = null; var reportedDisk = current.Disk with { MediaType = selected.Disk.MediaType, Partitions = selected.Disk.Partitions, Id = id };
         var availability = MeasurementAvailability.Unsupported; string reason = "Lettura di protocollo non richiesta; i contatori Windows non costituiscono una tabella SMART completa.";
         if (direct)
         {
             var interim = StorageHealthAnalyzer.Analyze(new StorageInspection(reportedDisk, selected.Target.Protocol, "Windows storage management/D03 (protocol pending)",
-                DateTimeOffset.UtcNow, executionId, fields.ToArray(), [], null, MeasurementAvailability.Missing, "Lettura di protocollo non completata; nessun esito diretto disponibile.", StorageHealth.Unknown, [], limits.ToArray()));
+                DateTimeOffset.UtcNow, executionId, fields.ToArray(), [], null, MeasurementAvailability.Missing, "Lettura di protocollo non completata; nessun esito diretto disponibile.", StorageHealth.Unknown, previousFindings, limits.ToArray()));
             _evidence[id] = interim; partial?.Invoke(interim);
             try
             {
@@ -72,6 +73,7 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
                         try { attributes.AddRange(StorageBinaryParser.AtaSmart(protocol.SmartData, thresholds)); }
                         catch (InvalidDataException) when (thresholds is not null)
                         { attributes.AddRange(StorageBinaryParser.AtaSmart(protocol.SmartData, null)); limits.Add("Soglie ATA non valide: scartate, attributi conservati senza soglia."); }
+                        fields.AddRange(AtaModelInterpreter.Interpret(identify, attributes));
                     }
                     else throw new InvalidDataException("No expected protocol payload.");
                 }
@@ -80,7 +82,8 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
             catch (Exception ex)
             {
                 availability = ex is UnauthorizedAccessException ? MeasurementAvailability.AccessDenied : ex is InvalidDataException ? MeasurementAvailability.Invalid : MeasurementAvailability.Unsupported;
-                reason = "Lettura diretta non disponibile: " + ex.GetType().Name + ". Nessun altro trasporto tentato.";
+                reason = ex is UnauthorizedAccessException ? "Accesso SMART non consentito. Questa verifica richiede privilegi amministrativi. Nessuna elevazione automatica." : ex is InvalidDataException ? "Dati SMART non validi; nessuna interpretazione applicata." : "Lettura SMART non supportata o dispositivo non disponibile.";
+                limits.Add("Protocol technical detail: " + ex.GetType().Name + ": " + ex.Message);
             }
             var after = await discovery.RevalidateAsync(selected.Target, token).ConfigureAwait(false);
             if (after is null) { _disks.Remove(id); _evidence.Remove(id); throw new SensorBackendUnavailableException("Disco rimosso/cambiato durante la lettura; dati non attribuibili scartati."); }
@@ -88,7 +91,7 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
         limits.Add("Partizioni e capacità volumi riferite all'ultima enumerazione esplicita, non aggiornate dalla lettura SMART.");
         var inspection = new StorageInspection(reportedDisk with { Id = id, Partitions = selected.Disk.Partitions }, selected.Target.Protocol,
             direct ? "Windows protocol query allowlist/D03" : "Windows storage management/D03", DateTimeOffset.UtcNow, executionId,
-            fields.Take(80).ToArray(), attributes, raw, availability, reason, StorageHealth.Unknown, [], limits.Take(24).ToArray());
+            fields.Take(80).ToArray(), attributes, raw, availability, reason, StorageHealth.Unknown, previousFindings, limits.Take(24).ToArray());
         inspection = StorageHealthAnalyzer.Analyze(inspection); _evidence[id] = inspection;
         return inspection;
     }
@@ -98,7 +101,7 @@ public static class StorageHealthAnalyzer
 {
     public static StorageInspection Analyze(StorageInspection evidence)
     {
-        var findings = new List<StorageFinding>(); StorageHealth health = StorageHealth.Unknown;
+        var findings = evidence.Findings.Where(f => f.Severity is StorageHealth.Attention or StorageHealth.Critical).ToList(); StorageHealth health = findings.Select(f => f.Severity).DefaultIfEmpty(StorageHealth.Unknown).Max();
         string? Value(string id) => evidence.Fields.FirstOrDefault(f => f.Id == id && f.Availability == MeasurementAvailability.Available)?.Value;
         System.Numerics.BigInteger? Number(string id) => System.Numerics.BigInteger.TryParse(Value(id), System.Globalization.NumberStyles.Integer,
             System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
@@ -106,7 +109,8 @@ public static class StorageHealthAnalyzer
         { findings.Add(new(id, severity, [evidence.SourceExecutionId + "/" + evidence.Disk.Id + "/" + field], Value(field), evidence.Fields.FirstOrDefault(f => f.Id == field)?.Source ?? evidence.Backend, explanation, preserve)); if ((int)severity > (int)health) health = severity; }
         if (evidence.Protocol == StorageProtocol.Nvme && evidence.ProtocolAvailability == MeasurementAvailability.Available)
         {
-            health = Value("nvme.temperature") is not null ? StorageHealth.Good : StorageHealth.Unknown;
+            string[] coverage = ["nvme.criticalWarning", "nvme.mediaErrors", "nvme.percentageUsed", "nvme.availableSpare", "nvme.spareThreshold"];
+            if (health == StorageHealth.Unknown && coverage.All(id => Number(id) is { } value && value >= 0)) health = StorageHealth.Good;
             if (Number("nvme.criticalWarning") is { } critical && (critical & 0x3f) != 0)
                 Finding("nvme.criticalWarning", StorageHealth.Critical, "nvme.criticalWarning", "Il controller riporta condizioni critiche nel bitfield; non è una diagnosi di guasto confermata.", true);
             if (Number("nvme.criticalWarning") is { } unknown && (unknown & 0xc0) != 0)
@@ -114,6 +118,15 @@ public static class StorageHealthAnalyzer
             if (Number("nvme.mediaErrors") is { } errors && errors > 0) Finding("nvme.mediaErrors", StorageHealth.Attention, "nvme.mediaErrors", "Errori di integrità media riportati. Dare priorità alla conservazione dei dati prima di attività intensive.", true);
             if (Number("nvme.percentageUsed") is { } used && used >= 100) Finding("nvme.endurance", StorageHealth.Attention, "nvme.percentageUsed", "Endurance stimata consumata secondo il produttore; non indica una durata residua esatta.", true);
             if (Number("nvme.availableSpare") is { } spare && Number("nvme.spareThreshold") is { } threshold && spare < threshold) Finding("nvme.spare", StorageHealth.Attention, "nvme.availableSpare", "Riserva riportata inferiore alla soglia del dispositivo.", true);
+        }
+        if (evidence.Protocol == StorageProtocol.Ata && evidence.ProtocolAvailability == MeasurementAvailability.Available)
+        {
+            // All three media indicators plus valid normalized threshold coverage are needed for a clear-within-scope result.
+            string[] media = ["ata.reallocated", "ata.pending", "ata.uncorrectable"];
+            if (media.All(id => Number(id) == 0) && new byte[] { 0x05, 0xC5, 0xC6 }.All(id => evidence.AtaAttributes.Any(a => a.Id == id && a.Current > 0 && a.Threshold is not null)) && health == StorageHealth.Unknown)
+                health = StorageHealth.Good;
+            foreach (string field in media)
+                if (Number(field) is { } count && count > 0) Finding(field, StorageHealth.Attention, field, "Indicatore media SMART non nullo nel profilo supportato. Conservare i dati e verificare l’evoluzione; non è una percentuale di salute.", true);
         }
         foreach (var attribute in evidence.AtaAttributes.Where(a => a.Status == "ReportedThresholdExceeded"))
         {
@@ -128,7 +141,7 @@ public static class StorageHealthAnalyzer
         if (Number("windows.Wear") is { } wear && wear >= 100) Finding("windows.wear", StorageHealth.Attention, "windows.Wear", "Indicatore di usura Windows al limite stimato; nessuna percentuale arbitraria di salute residua.", true);
         if (health == StorageHealth.Unknown) findings.Add(new("storage.coverage.incomplete", StorageHealth.Unknown, [evidence.SourceExecutionId + "/" + evidence.Disk.Id], null, evidence.Backend,
             "Copertura insufficiente per classificare il disco come buono. Dati mancanti non equivalgono a zero errori.", false));
-        return evidence with { OverallHealth = health, Findings = findings.Take(40).ToArray() };
+        return evidence with { OverallHealth = health, Findings = findings.DistinctBy(f => (f.Id, string.Join(";", f.EvidenceReferences))).OrderByDescending(f => f.Severity).Take(40).ToArray() };
     }
 }
 

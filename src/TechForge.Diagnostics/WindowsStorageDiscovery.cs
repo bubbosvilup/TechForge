@@ -115,20 +115,21 @@ public sealed class WindowsStorageDiscovery : IStorageDiscovery, IStorageReliabi
         string? diskKey = null;
         using (var disks = Query("SELECT Number FROM MSFT_Disk WHERE Number=" + target.DiskNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)))
             foreach (ManagementObject disk in disks) using (disk) { token.ThrowIfCancellationRequested(); diskKey = Key(disk.Path.Path); break; }
-        var counterKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var counterLinks = new List<(string Disk, string Counter)>();
         using (var links = Query("SELECT Disk,StorageReliabilityCounter FROM MSFT_DiskToStorageReliabilityCounter"))
             foreach (ManagementObject link in links) using (link)
             {
-                token.ThrowIfCancellationRequested(); if (counterKeys.Count > 1) break;
-                if (Key(link["Disk"]?.ToString()).Equals(diskKey, StringComparison.OrdinalIgnoreCase)) counterKeys.Add(Key(link["StorageReliabilityCounter"]?.ToString()));
+                token.ThrowIfCancellationRequested(); if (counterLinks.Count >= 128) throw new InvalidDataException("Reliability association limit exceeded; no counters attributed.");
+                counterLinks.Add((Key(link["Disk"]?.ToString()), Key(link["StorageReliabilityCounter"]?.ToString())));
             }
+        string? counterKey = StorageReliabilityAssociation.UniqueCounter(diskKey, counterLinks);
         using var rows = Query("SELECT ObjectId," + string.Join(',', fields) + " FROM MSFT_StorageReliabilityCounter");
         foreach (ManagementObject row in rows)
         {
             using (row)
             {
                 token.ThrowIfCancellationRequested();
-                if (counterKeys.Count != 1 || !counterKeys.Contains(Key(row.Path.Path))) continue;
+                if (counterKey is null || !counterKey.Equals(Key(row.Path.Path), StringComparison.OrdinalIgnoreCase)) continue;
                 foreach (var name in fields)
                 {
                     ulong? value = Number(row[name]);
@@ -165,4 +166,15 @@ internal static class StorageTopologyMapper
         return new StoragePartition(Guid.NewGuid().ToString(), p.Number, null, p.Size, mapped,
             spans ? "MultiplePartitionVolume; physical backing unknown" : mapped.Length == 1 ? "WindowsReported" : mapped.Length > 1 ? "MultipleWindowsAssociations" : "Unavailable; no guessed mapping");
     }).ToArray();
+}
+
+internal static class StorageReliabilityAssociation
+{
+    public static string? UniqueCounter(string? diskKey, IReadOnlyList<(string Disk, string Counter)> links)
+    {
+        if (string.IsNullOrEmpty(diskKey)) return null;
+        var counters = links.Where(l => l.Disk.Equals(diskKey, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(l.Counter)).Select(l => l.Counter).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (counters.Length != 1) return null;
+        return links.Where(l => l.Counter.Equals(counters[0], StringComparison.OrdinalIgnoreCase)).All(l => l.Disk.Equals(diskKey, StringComparison.OrdinalIgnoreCase)) ? counters[0] : null;
+    }
 }

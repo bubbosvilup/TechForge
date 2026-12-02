@@ -44,10 +44,11 @@ public sealed partial class BenchmarkViewModel(DiagnosticEngine engine, Benchmar
     public string CacheExplanation => "Cache: I/O senza buffering Windows; write-through richiesto (-Sh). Il comportamento della cache del dispositivo non è verificato indipendentemente.";
     public string VolumeSummary => Volume is null ? "Nessun volume supportato selezionato. Nessuna salute verificata." : workspace.DescribeVolume(Volume.Id);
     partial void OnVolumeChanged(StorageVolume? value) { OnPropertyChanged(nameof(VolumeSummary)); StartCommand.NotifyCanExecuteChanged(); }
+    public bool HasResults => Results.Count > 0;
     public bool CanEdit => !IsBusy;
     partial void OnIsBusyChanged(bool value)
     {
-        OnPropertyChanged(nameof(CanEdit)); PlanCommand.NotifyCanExecuteChanged(); StartCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanEdit)); OnPropertyChanged(nameof(HasResults)); PlanCommand.NotifyCanExecuteChanged(); StartCommand.NotifyCanExecuteChanged();
         RefreshVolumesCommand.NotifyCanExecuteChanged(); ExportCommand.NotifyCanExecuteChanged(); CompareCommand.NotifyCanExecuteChanged(); CancelCommand.NotifyCanExecuteChanged();
     }
     partial void OnProfileChanged(BenchmarkProfile value)

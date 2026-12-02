@@ -1,8 +1,9 @@
 <UserControl x:Class="TechForge.Diagnostics.Center.BenchmarkView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <UserControl.Resources><Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6EDF3"/></Style></UserControl.Resources>
-  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,8">
-    <TextBlock Text="Benchmark storage" FontSize="24" Foreground="#68D7CD"/>
+  <UserControl.Resources><BooleanToVisibilityConverter x:Key="Visible"/><Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E6EDF3"/></Style></UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,8">
+    <TextBlock Text="Benchmark storage" FontSize="30" Foreground="#68D7CD"/>
     <TextBlock Text="Prove su file dedicato · DiskSpd 2.3 · backend attualmente non disponibile" TextWrapping="Wrap" Margin="0,6"/>
+    <Border Style="{StaticResource Panel}" Margin="0,14"><StackPanel><TextBlock Text="○ Benchmark non disponibile" FontSize="24" Foreground="#F6BD69"/><TextBlock Text="DiskSpd resta bloccato: distribuzione del binario ed EULA, verifica dell’eseguibile e garanzia esclusiva sul file Windows richiedono validazione. Nessuna prova viene eseguita." Margin="0,10"/></StackPanel></Border>
     <StackPanel IsEnabled="{Binding CanEdit}">
       <Button Content="Aggiorna volumi dal catalogo in memoria" Command="{Binding RefreshVolumesCommand}" HorizontalAlignment="Left"/>
       <TextBlock Text="Prima enumerare i dischi nella pagina Storage. Nessuna raccolta automatica." TextWrapping="Wrap"/>
@@ -11,28 +12,33 @@
       <WrapPanel><TextBlock Text="Profilo" VerticalAlignment="Center"/><ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" Width="160" AutomationProperties.Name="Profilo benchmark"/>
         <TextBlock Text="File MiB" VerticalAlignment="Center"/><ComboBox ItemsSource="{Binding FileSizes}" SelectedItem="{Binding FileMiB}" Width="80" AutomationProperties.Name="Dimensione file MiB"/>
         <TextBlock Text="Ripetizioni" VerticalAlignment="Center"/><ComboBox ItemsSource="{Binding RepeatCounts}" SelectedItem="{Binding Repetitions}" Width="60" AutomationProperties.Name="Ripetizioni"/>
-        <TextBlock Text="Secondi per prova" VerticalAlignment="Center"/><TextBox Text="{Binding DurationSeconds, UpdateSourceTrigger=PropertyChanged}" Width="60" AutomationProperties.Name="Durata prova"/>
+
       </WrapPanel>
+      <Expander Header="Carichi e configurazione avanzata" Margin="0,10"><StackPanel>
+        <TextBlock Text="Secondi per prova"/><TextBox Text="{Binding DurationSeconds}" Width="100" HorizontalAlignment="Left" AutomationProperties.Name="Durata prova"/>
       <ItemsControl ItemsSource="{Binding Workloads}"><ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding Selected}" Margin="0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
       <TextBlock Text="Direzione: Read = lettura; Write = scrittura. Ogni direzione richiede una nuova autorizzazione." TextWrapping="Wrap"/>
       <ComboBox ItemsSource="{Binding Directions}" SelectedItem="{Binding Direction}" Width="180" HorizontalAlignment="Left" AutomationProperties.Name="Direzione lettura o scrittura"/>
       <CheckBox IsChecked="{Binding AllowPreparation}" Margin="0,6" AutomationProperties.Name="Consenso scrittura file di preparazione"><TextBlock Text="Consento la scrittura del nuovo file di preparazione, anche per prove di lettura" TextWrapping="Wrap"/></CheckBox>
       <CheckBox IsChecked="{Binding AllowUnknownHealth}" AutomationProperties.Name="Consenso salute incompleta"><TextBlock Text="Accetto l'incertezza della salute incompleta; i riscontri critici restano bloccanti" TextWrapping="Wrap"/></CheckBox>
       <TextBlock Text="{Binding CacheExplanation}" TextWrapping="Wrap" Margin="0,8"/>
+      </StackPanel></Expander>
     </StackPanel>
     <WrapPanel><Button Content="_Pianifica" Command="{Binding PlanCommand}"/><Button Content="Autorizza e _avvia" Command="{Binding StartCommand}"/><Button Content="_Annulla" Command="{Binding CancelCommand}"/><Button Content="Esporta _JSON" Command="{Binding ExportCommand}"/></WrapPanel>
-    <ProgressBar IsIndeterminate="{Binding IsBusy}" Height="4" Margin="0,6"/>
+    <ProgressBar IsIndeterminate="{Binding IsBusy}" Height="4" Margin="0,6" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
     <TextBlock Text="{Binding Status}" Foreground="#68D7CD" AutomationProperties.LiveSetting="Polite"/>
     <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="0,8"/>
-    <DataGrid ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" Height="180"><DataGrid.Columns>
+    <Expander Header="Risultati dettagliati" Visibility="{Binding HasResults, Converter={StaticResource Visible}}"><DataGrid ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" Height="180"><DataGrid.Columns>
       <DataGridTextColumn Header="Carico" Binding="{Binding Workload}"/><DataGridTextColumn Header="Rip." Binding="{Binding Repetition}"/>
       <DataGridTextColumn Header="MB/s" Binding="{Binding MegabytesPerSecond, StringFormat=F2}"/><DataGridTextColumn Header="MiB/s" Binding="{Binding MebibytesPerSecond, StringFormat=F2}"/>
       <DataGridTextColumn Header="IOPS" Binding="{Binding Iops, StringFormat=F1}"/><DataGridTextColumn Header="Media ms" Binding="{Binding MeanLatencyMilliseconds, StringFormat=F3}"/>
-    </DataGrid.Columns></DataGrid>
-    <ItemsControl ItemsSource="{Binding Results}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,5"><TextBlock Text="{Binding Workload}"/><ProgressBar Value="{Binding MegabytesPerSecond}" Maximum="15000" Height="10"/><TextBlock Text="Scala throughput: 0–15000 MB/s; valori esatti nella tabella" FontSize="11"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    </DataGrid.Columns></DataGrid></Expander>
+    <ItemsControl ItemsSource="{Binding Results}"><ItemsControl.ItemTemplate><DataTemplate><Border Style="{StaticResource Panel}" Margin="0,8"><StackPanel><TextBlock Text="{Binding Workload}"/><TextBlock Text="{Binding MegabytesPerSecond, StringFormat={}{0:F2} MB/s}" FontSize="32" Foreground="#7ED8C7"/><TextBlock Text="{Binding Iops, StringFormat=IOPS: {0:F1}}"/><TextBlock Text="{Binding MeanLatencyMilliseconds, StringFormat=Latenza media: {0:F3} ms}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    <Expander Header="Confronta risultati in memoria" Visibility="{Binding HasResults, Converter={StaticResource Visible}}"><StackPanel>
     <TextBlock Text="Confronto di risultati completi conservati in memoria" Margin="0,10"/>
     <ComboBox ItemsSource="{Binding Retained}" SelectedItem="{Binding Before}" DisplayMemberPath="ExecutionId" AutomationProperties.Name="Risultato prima"/>
     <ComboBox ItemsSource="{Binding Retained}" SelectedItem="{Binding After}" DisplayMemberPath="ExecutionId" AutomationProperties.Name="Risultato dopo"/>
     <Button Content="Confronta senza nuove prove" Command="{Binding CompareCommand}" HorizontalAlignment="Left"/>
+    </StackPanel></Expander>
   </StackPanel></ScrollViewer>
 </UserControl>
