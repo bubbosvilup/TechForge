@@ -100,7 +100,7 @@ public partial class ComponentTopology : UserControl
         text.Children.Add(title);
         if (group is not null)
         {
-            title.FontSize = 14;
+            title.FontSize = 16;
             if (component.CapacityText.Length > 0) title.Text = component.CapacityText;
         }
         if (component.Category == "Cpu" && component.Essentials.FirstOrDefault() is { } cores)
@@ -113,7 +113,8 @@ public partial class ComponentTopology : UserControl
             foreach (var volume in component.Volumes.Where(volume => volume.UsageKnown).Take(2))
             {
                 var usage = new ProgressBar { Height = 4, Maximum = 100, Value = volume.UsedPercent,
-                    Margin = new(0, 3, 0, 0), Foreground = Brush("#84CBBD"), ToolTip = volume.Label + " · " + volume.Usage };
+                    Margin = new(0, 4, 0, 0), Foreground = Brush("#84CBBD"), Background = Brush("#39544F"),
+                    ToolTip = volume.Label + " · " + volume.Usage };
                 AutomationProperties.SetName(usage, volume.Label + " · " + volume.Usage);
                 text.Children.Add(usage);
             }
@@ -122,13 +123,18 @@ public partial class ComponentTopology : UserControl
         var state = new TextBlock { FontSize = 15, Margin = new(0, 3, 0, 0) }; state.SetBinding(TextBlock.TextProperty, new Binding(nameof(ComponentPresentation.HealthText))); state.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(ComponentPresentation.StateColor))); if (group is null && component.Category != "Motherboard") text.Children.Add(state);
         var activity = new TextBlock { FontSize = 13, Foreground = Brush("#84CBFF") };
         activity.SetBinding(TextBlock.TextProperty, new Binding(nameof(ComponentPresentation.ExecutionNotice)));
+        var activityStyle = new Style(typeof(TextBlock));
+        var idle = new DataTrigger { Binding = new Binding(nameof(ComponentPresentation.ExecutionNotice)), Value = "" };
+        idle.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
+        activityStyle.Triggers.Add(idle);
+        activity.Style = activityStyle;
         if (group is null && component.Category is not ("Memory" or "Motherboard")) text.Children.Add(activity);
         if (illustrated)
         {
             bool beside = component.Category is not ("Cpu" or "Memory");
             var illustration = new ComponentIllustration { Kind = group is not null ? "RamModule" : component.Illustration,
                 ModuleCount = group is null ? component.Modules.Count : 1,
-                Height = group is not null ? 34 : beside ? 70 : 89, Width = group is not null ? 55 : beside ? 85 : 185 };
+                Height = group is not null ? 34 : beside ? 70 : 76, Width = group is not null ? 55 : beside ? 85 : 185 };
             if (beside && group is null)
             {
                 var dock = new DockPanel(); illustration.Margin = new(0, 0, 18, 0); DockPanel.SetDock(illustration, Dock.Left); dock.Children.Add(illustration); dock.Children.Add(text); button.Content = dock;
@@ -153,7 +159,7 @@ public partial class ComponentTopology : UserControl
                 ReferenceEquals(group, _viewModel?.SelectedComponent) && ReferenceEquals(component, group.SelectedModule);
             button.BorderBrush = selected ? Brush("#8FE0C7") : component.Health == ComponentHealth.Unverified
                 ? Brushes.Transparent : Brush(component.StateColor);
-            button.Background = selected ? Brush("#204C41") : Brushes.Transparent;
+            button.Background = selected ? Brush("#286457") : Brushes.Transparent;
         }
     }
     private void Place(UIElement item, double x, double y) { Canvas.SetLeft(item, x); Canvas.SetTop(item, y); Board.Children.Add(item); }

@@ -9,7 +9,7 @@
       <TextBlock Text="{Binding HealthText}" Foreground="{Binding StateColor}" FontSize="16"/>
       <TextBlock Text="{Binding ExecutionText}" Foreground="#90ABBB" FontSize="14" Margin="0,6,0,14"/>
       <StackPanel Visibility="{Binding IsStorage, Converter={StaticResource BoolVisibility}}">
-        <ItemsControl ItemsSource="{Binding Volumes}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,4"><TextBlock Text="{Binding Label}" FontWeight="SemiBold"/><TextBlock Text="{Binding Usage}" Foreground="#B5C9CD"/><ProgressBar Height="5" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}" Visibility="{Binding UsageKnown, Converter={StaticResource BoolVisibility}}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+        <ItemsControl ItemsSource="{Binding Volumes}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,4"><TextBlock Text="{Binding Label}" FontWeight="SemiBold"/><TextBlock Text="{Binding Usage}" Foreground="#B5C9CD"/><ProgressBar Height="6" Foreground="#84CBBD" Background="#39544F" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}" Visibility="{Binding UsageKnown, Converter={StaticResource BoolVisibility}}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
         <WrapPanel Margin="0,12"><Button Content="Analizza disco" Command="{Binding DataContext.Storage.AnalyzeDiskCommand, RelativeSource={RelativeSource AncestorType=Window}}"/><Button Content="Leggi SMART/NVMe" Command="{Binding DataContext.Storage.ReadSmartCommand, RelativeSource={RelativeSource AncestorType=Window}}"/><Button Content="Annulla" Command="{Binding DataContext.Storage.StopCommand, RelativeSource={RelativeSource AncestorType=Window}}" IsEnabled="{Binding DataContext.Storage.IsBusy, RelativeSource={RelativeSource AncestorType=Window}}"/></WrapPanel>
         <ItemsControl ItemsSource="{Binding Findings}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#F6BD69" Margin="0,4"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
         <TextBlock Text="{Binding DataContext.Storage.Status, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#8CDEC6"/>
@@ -46,7 +46,7 @@
           <TextBlock Text="Raccoglie i componenti del computer. Le verifiche di integrità richiedono azioni dedicate." TextAlignment="Center" FontSize="16" MaxWidth="440" Margin="0,12,0,24"/>
           <Button Content="_Analizza" Command="{Binding AnalyzeComputerCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" FontSize="22" Padding="30,14"/>
         </StackPanel>
-        <DockPanel Margin="0,0,0,22" Visibility="{Binding HasComponents, Converter={StaticResource BoolVisibility}}">
+        <DockPanel Margin="0,0,0,12" Visibility="{Binding HasComponents, Converter={StaticResource BoolVisibility}}">
           <WrapPanel DockPanel.Dock="Right"><Button Content="Aggiorna inventario" Command="{Binding AnalyzeComputerCommand}"/><Button Content="Monitora temperature" Command="{Binding StartMonitoringCommand}"/><Button Content="Ferma" Command="{Binding StopCommand}"/></WrapPanel>
           <StackPanel><TextBlock Text="{Binding ComputerSummary}" FontSize="32" FontWeight="SemiBold"/><TextBlock Text="{Binding SystemSummary}" FontSize="18" Foreground="#C4D5D9" Margin="0,6,0,0"/><TextBlock Text="{Binding InventoryNotice}" FontSize="14" Foreground="#90ABBB" Margin="0,6,0,0"/></StackPanel>
         </DockPanel>
