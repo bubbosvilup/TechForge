@@ -37,7 +37,7 @@ public sealed partial class HubServer
                     throw new HubAccessException(409, "Chiudere o riprendere l'indagine attuale.");
                 if (item.Messages.All(m => m.Id != request.ObjectiveId || m.Role != ChatRole.Technician))
                     throw new ArgumentException("Salvare prima l'obiettivo nella conversazione.");
-                if (request.Scope.Any(x => !device.AdvertisedDiagnostics.Any(y => x.Id == y.Id && x.Version == y.Version)))
+                if (request.Scope.Any(x => !device.AdvertisedDiagnostics.Any(x.Matches)))
                     throw new ArgumentException("Ambito non pubblicizzato dal dispositivo.");
                 item.Investigation = new DiagnosticInvestigation
                 {
@@ -124,6 +124,8 @@ public sealed partial class HubServer
                     if (item.Investigation is not { Stage: InvestigationStage.AwaitingResults } state ||
                         state.Id != id || state.SessionId != authorizedDevice.Id || state.ExpiresAtUtc <= Now ||
                         permit.ExpiresAtUtc <= Now ||
+                        !IsCurrentComponent(item, authorizedDevice.Id, permit.Operation.Component) ||
+                        permit.Operation.Component is not null && !authorizedDevice.AdvertisedDiagnostics.Any(permit.Operation.Matches) ||
                         !state.Outstanding.Any(x => x.Id == permitId && !x.ClaimedAtUtc.HasValue) ||
                         state.ResultIds.Contains(permitId))
                         throw new HubAccessException(403, "Lettura non più autorizzata.");

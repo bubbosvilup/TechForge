@@ -9,6 +9,37 @@ namespace TechForge.Core.Tests;
 
 public sealed class WorkbenchTests
 {
+    [Fact]
+    public void CaseProjectionPreservesAWarningWithinItsOwnSnapshot()
+    {
+        var target = new DiagnosticComponentReference(Guid.NewGuid(), Guid.NewGuid());
+        var permit = Permit(new("storage.smart.read", 1, DiagnosticRunner.Empty, target));
+        ChatMessage Message(DiagnosticPermit grant, int sequence, DiagnosticExecutionState state, JsonElement output)
+        {
+            var now = DateTimeOffset.UtcNow;
+            return new()
+            {
+                Id = grant.Id, Sequence = sequence, Source = $"Workbench:{grant.SessionId}",
+                ContentType = MessageContentType.DiagnosticResult,
+                Content = DiagnosticRegistry.Evidence(grant, new(grant.Id, now, now, state, output, DiagnosticPrivilege.StandardUser))
+            };
+        }
+        var original = Message(permit, 1, DiagnosticExecutionState.Completed, JsonSerializer.SerializeToElement(new
+        {
+            PhysicalDisks = new[] { new { Id = target.ComponentId.ToString(), Model = "Synthetic disk" } },
+            Findings = new[] { new { Severity = "Critical", Explanation = "Synthetic finding" } }
+        }));
+        var cancelled = Message(permit with { Id = Guid.NewGuid() }, 2, DiagnosticExecutionState.Cancelled, DiagnosticRunner.Empty);
+        var replacement = Message(permit with { Id = Guid.NewGuid(), Operation = permit.Operation with
+        {
+            Component = new(Guid.NewGuid(), Guid.NewGuid())
+        } }, 3, DiagnosticExecutionState.Unavailable, DiagnosticRunner.Empty);
+        var summaries = DiagnosticCaseEvidence.Summaries([original, cancelled, replacement]);
+        Assert.Contains("Riscontro precedente: Critical", summaries[cancelled.Id]);
+        Assert.DoesNotContain("Synthetic finding", summaries[replacement.Id]);
+        Assert.Contains("non verificato", summaries[original.Id]);
+    }
+
     private static DiagnosticSelection Select(string id = "system", int version = 1, string input = "{}")
     {
         using var json = JsonDocument.Parse(input);
@@ -86,17 +117,15 @@ public sealed class WorkbenchTests
     }
 
     [Fact]
-    public async Task StorageCollectorKeepsWindowsHealthAndUnsupportedSmartSeparateWithSyntheticWmi()
+    public async Task RunnerCannotReplayAConsumedPermit()
     {
-        var source = new WindowsSource(query => query.Table == "WindowsStorageHealth"
-            ? [new() { ["MediaType"] = "4", ["HealthStatus"] = "1" }]
-            : []);
-        var output = await new WindowsDiagnostics(source).CollectAsync("storage", default);
-        Assert.Equal("SSD", output.GetProperty("WindowsStorageHealth")[0].GetProperty("MediaTypeLabel").GetString());
-        Assert.Equal("Avviso", output.GetProperty("WindowsStorageHealth")[0].GetProperty("WindowsHealthLabel").GetString());
-        Assert.Contains("SMART completo non raccolto", output.GetProperty("Smart")[0].GetProperty("Availability").GetString());
-        Assert.Equal(4, source.Queries.Count);
-        Assert.DoesNotContain(source.Queries, query => query.Fields.Contains("SerialNumber", StringComparison.Ordinal));
+        var permit = Permit();
+        var collector = new Collector(_ => Task.FromResult(DiagnosticRunner.Empty));
+        var runner = new DiagnosticRunner(collector);
+        await runner.RunAsync(permit, permit.CaseId, permit.SessionId, true, default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            runner.RunAsync(permit, permit.CaseId, permit.SessionId, true, default));
+        Assert.Equal(1, collector.Count);
     }
 
     [Fact]

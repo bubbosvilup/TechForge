@@ -8,10 +8,15 @@ internal interface IDiagnosticCollector
     DiagnosticPrivilege GetExecutionPrivilege();
     Task<JsonElement> CollectAsync(string capability, CancellationToken token);
 }
+internal interface IPermitDiagnosticCollector
+{
+    Task<JsonElement> CollectAsync(DiagnosticPermit permit, CancellationToken token);
+}
 
 internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan? testTimeout = null)
 {
     internal static JsonElement Empty { get; } = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
+    private readonly Dictionary<Guid, DateTimeOffset> usedPermits = [];
 
     public async Task<DiagnosticSubmission> RunAsync(DiagnosticPermit permit, Guid caseId, Guid sessionId,
         bool approved, CancellationToken cancellation)
@@ -20,6 +25,13 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
         var started = DateTimeOffset.UtcNow;
         if (!approved || permit.CaseId != caseId || permit.SessionId != sessionId || permit.ExpiresAtUtc <= started)
             throw new InvalidOperationException("Approvazione locale mancante o operazione non associata.");
+        lock (usedPermits)
+        {
+            foreach (var expired in usedPermits.Where(entry => entry.Value <= started).Select(entry => entry.Key).ToArray())
+                usedPermits.Remove(expired);
+            if (usedPermits.Count >= 512 || !usedPermits.TryAdd(permit.Id, permit.ExpiresAtUtc))
+                throw new InvalidOperationException("Operazione già acquisita o limite delle autorizzazioni raggiunto.");
+        }
         using var limit = new CancellationTokenSource(testTimeout ?? TimeSpan.FromSeconds(capability.TimeoutSeconds));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation);
         var state = DiagnosticExecutionState.Completed;
@@ -29,7 +41,11 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
         {
             linked.Token.ThrowIfCancellationRequested();
             privilege = collector.GetExecutionPrivilege();
-            output = await collector.CollectAsync(capability.Id, linked.Token).WaitAsync(linked.Token);
+            var collection = collector is IPermitDiagnosticCollector bound
+                ? bound.CollectAsync(permit, linked.Token)
+                : capability.RequiresComponent ? throw new InvalidOperationException("Componente non risolvibile.")
+                : collector.CollectAsync(capability.Id, linked.Token);
+            output = await collection.WaitAsync(linked.Token);
             if (!output.EnumerateObject().Any())
                 state = DiagnosticExecutionState.Unavailable;
             DiagnosticRegistry.ValidateResult(permit, new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege));

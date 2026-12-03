@@ -66,3 +66,7 @@ Monitoring includes latest current, min/max/mean, valid/missing counts, UTC firs
 At most 128 hardware nodes, 128 sensors/series, 600 points/series, 2048 inventory observations and 16 capability entries are retained. Labels/reasons are control-free and limited to 256 characters; feature lists are bounded. Source identities stay session-local. NVML has its own four-device bound and Windows clocks/storage have 32/16-entry bounds.
 
 On count/byte overflow, acquisition stops, marks Partial and emits valid JSON with an explicit truncation warning. Oldest points are omitted first, then records/metadata as necessary. Statistics may summarize points no longer included. Consumers must honor truncation, missing values and association limits. `DiagnosticJson.Serialize` independently refuses an insufficient budget and never slices invalid JSON bytes. Active/intensive/system-modifying operations remain reserved and blocked.
+
+## D06.1 checkpoint
+
+D06.1 Workbench aliases map system, storage and temperature to fixed shared registry inputs. Targeted requests use `storage.inspect`, `storage.smart.read` and `storage.health.analyze` with an empty wire parameter object and a separate inventory execution ID and disk handle. Workbench alone resolves the handle into the engine's `diskId` parameter. A completed result must identify the exact disk from the grant. See [the execution and authorization flow](UNIFIED_ARCHITECTURE.md).

@@ -144,3 +144,11 @@ No dependency/project/lock changes, public tool/input contract changes, Hub/Work
 - `UX_ITERATION_2.md` and four exact-size `overview-<width>x<height>.png` previews plus RAM detail.
 
 Revised Center surfaces: `MainWindow.xaml`, `ComponentTopology.xaml`/`.xaml.cs`, `ComponentPresentation.cs`, `DiagnosticCenterViewModel.cs`, `SensorMetric.cs`, `StorageInspectorViewModel.cs`, `StorageInspectorView.xaml`. The existing WPF render test is extended for grouping, actual schematic-button selection, adaptive ratios, dimensions and isolated preview roots. Documentation reflects the owner's rejection of iteration 1 and the current pending visual review. No further engine/native transport/SMART/auth/benchmark-gate change is part of iteration 2.
+
+## D06.1 checkpoint
+
+D06.1 adds WindowsDiagnosticComposition.cs, ComponentIdentity.cs, ComponentDiagnosticState.cs, SharedDiagnosticCollector.cs, WorkbenchBridgeTests.cs and five architecture notes. The primary solution, existing Workbench runner, Core wire contract and Hub diagnostic approval also changed. The independent solution and dependency locks remain compatible.
+
+DiagnosticTheme.xaml contains the shared WPF resources extracted from App.xaml. The visual test loads these resources with a synthetic application and injected providers so the dispatcher cannot open the production application.
+
+The completion changes extend Core Diagnostics.cs and add DiagnosticCaseEvidence.cs. HubDiagnostics.cs and HubInvestigations.cs bind selected-component grants and AI proposals. StorageContracts.cs, StorageTools.cs and WindowsStorageDiscovery.cs implement private disk reconciliation. Workbench MainWindow, SharedDiagnosticCollector and WorkbenchViewModel present selected operations and case summaries. The desktop conversation view consumes the same summaries. Regressions are covered in HubNetworkingTests.cs, WorkbenchTests.cs and WorkbenchBridgeTests.cs using synthetic data.

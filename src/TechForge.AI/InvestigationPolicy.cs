@@ -27,7 +27,7 @@ public static class InvestigationPolicy
 
     public static bool InScope(DiagnosticInvestigation state, IReadOnlyList<DiagnosticSelection> operations) =>
         state.Mode == InvestigationMode.Bounded && !state.ScopeRevoked && operations.Count > 0 &&
-        operations.All(x => state.Scope.Any(y => x.Id == y.Id && x.Version == y.Version));
+        operations.All(x => state.Scope.Any(x.Matches));
 
     public static void RequireOperations(DiagnosticInvestigation state, DiagnosticSelection[] operations,
         bool approved, DateTimeOffset now, string? repeatReason = null)

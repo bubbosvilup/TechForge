@@ -9,5 +9,6 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <ProjectReference Include="../TechForge.Core/TechForge.Core.csproj" />
+    <ProjectReference Include="../TechForge.Diagnostics/TechForge.Diagnostics.csproj" />
   </ItemGroup>
 </Project>

@@ -51,6 +51,43 @@ public sealed partial class HubNetworkingTests:IAsyncLifetime
         using var session=await c.GetAsync("/api/session");using var data=JsonDocument.Parse(await session.Content.ReadAsStringAsync());c.DefaultRequestHeaders.Add("X-TechForge-CSRF",data.RootElement.GetProperty("csrf").GetString());return(c,id);
     }
     [Fact]
+    public async Task SelectedStorageGrantRejectsOtherSessionAndStaleInventory()
+    {
+        var (client, _) = await Pair(DeviceProfile.Repair, first.Id);
+        var (other, _) = await Pair(DeviceProfile.Repair, first.Id);
+        var route = $"/api/cases/{first.Id}/diagnostics";
+        var empty = JsonSerializer.SerializeToElement(new { });
+        var disk = Guid.NewGuid();
+        async Task<DiagnosticPermit> Approve(DiagnosticSelection operation)
+        {
+            using var approval = await client.PostAsJsonAsync(route + "/approve", new DiagnosticApproval([operation], true));
+            approval.EnsureSuccessStatusCode();
+            return Assert.Single((await approval.Content.ReadFromJsonAsync<DiagnosticPermit[]>())!);
+        }
+        async Task<Guid> PublishInventory()
+        {
+            var permit = await Approve(new("storage", 1, empty));
+            var snapshot = Guid.NewGuid();
+            var now = clock.GetUtcNow();
+            var output = JsonSerializer.SerializeToElement(new { Acquisition = new[] { new { ExecutionId = snapshot.ToString() } },
+                PhysicalDisks = new[] { new { Id = disk.ToString(), Model = "Synthetic disk" } } });
+            using var saved = await client.PostAsJsonAsync(route + "/result",
+                new DiagnosticSubmission(permit.Id, now, now, DiagnosticExecutionState.Completed, output, DiagnosticPrivilege.StandardUser));
+            saved.EnsureSuccessStatusCode();
+            return snapshot;
+        }
+        var operation = new DiagnosticSelection("storage.smart.read", 1, empty, new(await PublishInventory(), disk));
+        using var foreign = await other.PostAsJsonAsync(route + "/capabilities", new[] { operation });
+        Assert.Equal(HttpStatusCode.Conflict, foreign.StatusCode);
+        using var advertised = await client.PostAsJsonAsync(route + "/capabilities", new[] { operation });
+        advertised.EnsureSuccessStatusCode();
+        var permit = await Approve(operation);
+        await PublishInventory();
+        using var stale = await client.PostAsJsonAsync($"{route}/permits/{permit.Id}/claim", new { });
+        Assert.Equal(HttpStatusCode.Forbidden, stale.StatusCode);
+    }
+
+    [Fact]
     public async Task DiagnosticsRequireCaseScopedApprovalAndPersistUnverifiedIdempotentEvidence()
     {
         var (client, session) = await Pair(DeviceProfile.Repair, first.Id);
@@ -73,6 +110,13 @@ public sealed partial class HubNetworkingTests:IAsyncLifetime
         var permit = Assert.Single((await approval.Content.ReadFromJsonAsync<DiagnosticPermit[]>())!);
         Assert.Equal(first.Id, permit.CaseId);
         Assert.Equal(session, permit.SessionId);
+        var claimPath = route + $"/permits/{permit.Id}/claim";
+        using var wrongClaim = await other.PostAsJsonAsync(claimPath, new { });
+        Assert.Equal(HttpStatusCode.Forbidden, wrongClaim.StatusCode);
+        using var claimed = await client.PostAsJsonAsync(claimPath, new { });
+        Assert.Equal(HttpStatusCode.NoContent, claimed.StatusCode);
+        using var duplicateClaim = await client.PostAsJsonAsync(claimPath, new { });
+        Assert.Equal(HttpStatusCode.Forbidden, duplicateClaim.StatusCode);
         var now = clock.GetUtcNow();
         var output = JsonSerializer.SerializeToElement(new { Windows = new[] { new { Caption = "Synthetic Windows" } } });
         var result = new DiagnosticSubmission(permit.Id, now, now, DiagnosticExecutionState.Completed, output, DiagnosticPrivilege.StandardUser);

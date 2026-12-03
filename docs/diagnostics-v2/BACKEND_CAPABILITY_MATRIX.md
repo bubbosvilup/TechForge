@@ -34,3 +34,7 @@ The engine applies category/type/hardware/sensor selection. Parent selections in
 - [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust), [WINTRUST_DATA flags](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data), [verified signer layout](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-crypt_provider_sgnr), [verified certificate layout](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-crypt_provider_cert)
 
 LHM stays pinned at 0.9.6 with its lock graph and attribution; it is not activated. Windows APIs are OS components. NVML is an optional proprietary installed-driver runtime, not redistributed with TechForge. There is no new NuGet dependency or copied vendor implementation/header; see [THIRD_PARTY.md](THIRD_PARTY.md) before distribution.
+
+## D06.1 checkpoint
+
+D06.1 Workbench shares the Standard inventory, storage enumeration and bounded temperature paths. Both shells use the existing storage inspection, SMART and analysis implementations. Workbench provides explicit local approval, uses private identity revalidation and preserves a Windows-only result when it cannot request direct acquisition. Benchmark execution remains blocked. See [routing and availability](UNIFIED_ARCHITECTURE.md).

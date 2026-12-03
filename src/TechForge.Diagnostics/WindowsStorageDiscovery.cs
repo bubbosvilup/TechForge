@@ -106,7 +106,9 @@ public sealed class WindowsStorageDiscovery : IStorageDiscovery, IStorageReliabi
         bool native = bus is 11 or 17 && fingerprint.Length == 64;
         disk = disk with { NativeQueryStatus = native ? "RequiresLocalApproval" : "Unsupported",
             NativeQueryReason = native ? "Percorso Windows nativo previsto; supporto reale da verificare solo con lettura autorizzata. Possibile risveglio del dispositivo." : "Bus non revisionato (USB/RAID/virtual/ATA parallelo) o identità locale mancante. Nessun passthrough o fallback." };
-        return new(disk, new(number, fingerprint, protocol, native));
+        var providerIdentity = native ? Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(identity + "|" + row["Size"] + "|" + bus))) : null;
+        return new(disk, new(number, fingerprint, protocol, native, providerIdentity));
     }
     public Task<IReadOnlyList<StorageField>> ReadAsync(StorageAccessTarget target, CancellationToken token) => Task.Run<IReadOnlyList<StorageField>>(() =>
     {

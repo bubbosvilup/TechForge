@@ -215,6 +215,7 @@ public sealed partial class MainViewModel(IRepairRepository repository, IAttachm
     private void RebuildConversation(RepairCase item)
     {
         var linked = item.Messages.SelectMany(m=>m.AttachmentIds).ToHashSet();
+        var diagnostics = DiagnosticCaseEvidence.Summaries(item.Messages);
         var extras = new List<(DateTimeOffset At,object Item)>();
         extras.AddRange(AttachmentItems.Where(a=>!linked.Contains(a.Attachment.Id)).Select(a=>(a.Attachment.CreatedAtUtc,(object)a)));
         extras.AddRange(item.Tests.Select(t=>(t.CreatedAtUtc,(object)new DiagnosticCard(t))));
@@ -223,7 +224,8 @@ public sealed partial class MainViewModel(IRepairRepository repository, IAttachm
         foreach (var message in item.Messages.OrderBy(m=>m.Sequence))
         {
             while(queue.TryPeek(out var next) && next.At<=message.CreatedAtUtc) ConversationEntries.Add(queue.Dequeue().Item);
-            ConversationEntries.Add(new MessageView(message,AttachmentItems.Where(a=>message.AttachmentIds.Contains(a.Attachment.Id)).ToList()));
+            ConversationEntries.Add(new MessageView(message,AttachmentItems.Where(a=>message.AttachmentIds.Contains(a.Attachment.Id)).ToList(),
+                diagnostics.GetValueOrDefault(message.Id)));
         }
         while(queue.Count>0)ConversationEntries.Add(queue.Dequeue().Item);
     }

@@ -22,10 +22,16 @@ public sealed class VisualAcceptanceTests
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
             dispatcher.BeginInvoke(async () =>
             {
-                App? app = null; MainWindow? window = null;
+                Application? app = null; MainWindow? window = null;
                 try
                 {
-                    app = new App(); app.InitializeComponent();
+                    // A production App schedules OnStartup on the dispatcher even without Application.Run.
+                    // Render only the injected synthetic window with the same theme resources.
+                    app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                    app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                    {
+                        Source = new Uri("/TechForge.Diagnostics.Center;component/DiagnosticTheme.xaml", UriKind.Relative)
+                    });
                     PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
                     var bindings = new BindingErrorListener(); PresentationTraceSources.DataBindingSource.Listeners.Add(bindings);
                     var discovery = new DesignStorageDiscovery();

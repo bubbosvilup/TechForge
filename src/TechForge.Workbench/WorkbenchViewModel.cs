@@ -59,11 +59,11 @@ internal sealed partial class ImageEntry(AttachmentInfo attachment) : Observable
     }
 }
 
-internal sealed partial class TranscriptEntry(ChatMessage message)
+internal sealed partial class TranscriptEntry(ChatMessage message, string? diagnosticSummary = null)
 {
     public Guid Id => message.Id;
     public bool IsDiagnostic => message.ContentType == MessageContentType.DiagnosticResult && message.Role == ChatRole.System;
-    public string Header => $"#{message.Sequence} · " + (IsDiagnostic ? "Osservazione del dispositivo" : message.Role switch
+    public string Header => $"#{message.Sequence} · " + (IsDiagnostic ? diagnosticSummary ?? "Osservazione del dispositivo" : message.Role switch
     {
         ChatRole.Assistant => message.Completion == MessageCompletion.Complete ? "Assistente" : "Assistente · risposta incompleta",
         ChatRole.Technician => "Tecnico",

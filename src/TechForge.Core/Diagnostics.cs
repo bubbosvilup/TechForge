@@ -6,6 +6,15 @@ namespace TechForge.Core;
 
 public sealed record DiagnosticCapability(string Id, string Description)
 {
+    [JsonIgnore] public DiagnosticComponentReference? SelectedComponent { get; init; }
+    public bool RequiresComponent => Id is "storage.inspect" or "storage.smart.read" or "storage.health.analyze";
+    public string EngineOperationId => Id switch
+    {
+        "system" => "hardware.inventory",
+        "storage" => "storage.enumerate",
+        "temperature" => "hardware.sensors.monitor",
+        _ => Id
+    };
     public int Version => 1;
     public string Platform => "Windows x64";
     public string InputSchema => """{"type":"object","properties":{},"additionalProperties":false}""";
@@ -13,19 +22,24 @@ public sealed record DiagnosticCapability(string Id, string Description)
         {"type":"object","maxProperties":10,"additionalProperties":{"type":"array","maxItems":24,"items":{"type":"object","maxProperties":16,"additionalProperties":{"type":"string","maxLength":256}}}}
         """;
     public string Privilege => "CurrentUser";
-    public string SideEffects => "ReadOnly";
-    public int TimeoutSeconds => 15;
+    public string SideEffects => Id == "temperature" ? "BoundedMonitoring" : "ReadOnly";
+    public int TimeoutSeconds => Id is "system" or "storage" || RequiresComponent ? 30 : 15;
     public bool AvailableOnSupportedPlatform => true;
     public int MaximumOutputBytes => 24000;
     public bool RequiresLocalApproval => true;
 }
 
-public sealed record DiagnosticSelection(string Id, int Version, JsonElement Parameters);
+public sealed record DiagnosticComponentReference(Guid InventoryExecutionId, Guid ComponentId);
+public sealed record DiagnosticSelection(string Id, int Version, JsonElement Parameters,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiagnosticComponentReference? Component = null)
+{
+    public bool Matches(DiagnosticSelection other) => Id == other.Id && Version == other.Version && Component == other.Component;
+}
 public sealed record DiagnosticApproval(DiagnosticSelection[] Operations, bool Approved, Guid? ProposalRunId = null,
     Guid? InvestigationId = null, string? RepeatReason = null);
 public sealed record DiagnosticPermit(Guid Id, Guid CaseId, Guid SessionId, DiagnosticSelection Operation,
     DateTimeOffset ApprovedAtUtc, DateTimeOffset ExpiresAtUtc, Guid? ProposalRunId = null,
-    Guid? InvestigationId = null, int? OutputLimit = null, string? RepeatReason = null);
+    Guid? InvestigationId = null, int? OutputLimit = null, string? RepeatReason = null, DateTimeOffset? ClaimedAtUtc = null);
 public sealed record DiagnosticProposal(Guid RunId, DiagnosticSelection[] Operations, DateTimeOffset ExpiresAtUtc);
 public enum DiagnosticExecutionState { Completed, Unavailable, Failed, TimedOut, Cancelled }
 public enum DiagnosticPrivilege { Unknown, StandardUser, Elevated }
@@ -44,15 +58,23 @@ public static class DiagnosticRegistry
         new("battery", "Carica, capacità di progetto e capacità a piena carica"),
         new("events", "Metadati degli errori di sistema delle ultime 24 ore"),
         new("network", "Interfacce IP, indirizzi, gateway e DNS locali"),
-        new("drivers", "Dispositivi Plug and Play con errori e relativi driver")
+        new("drivers", "Dispositivi Plug and Play con errori e relativi driver"),
+        new("temperature", "Temperature disponibili, profilo Standard, fino a 5 campioni in 5 secondi")
+    ]);
+    public static IReadOnlyList<DiagnosticCapability> SelectedStorage { get; } = Array.AsReadOnly<DiagnosticCapability>(
+    [
+        new("storage.inspect", "Ispeziona il disco selezionato con Windows"),
+        new("storage.smart.read", "Leggi e interpreta SMART/NVMe del disco selezionato"),
+        new("storage.health.analyze", "Interpreta le osservazioni già raccolte sul disco selezionato")
     ]);
 
     public static DiagnosticCapability Require(DiagnosticSelection operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        var capability = Available.SingleOrDefault(x => x.Id == operation.Id && x.Version == operation.Version);
+        var capability = Available.Concat(SelectedStorage).SingleOrDefault(x => x.Id == operation.Id && x.Version == operation.Version);
         if (capability is null || operation.Parameters.ValueKind != JsonValueKind.Object ||
-            operation.Parameters.EnumerateObject().Any())
+            operation.Parameters.EnumerateObject().Any() || capability.RequiresComponent != (operation.Component is not null) ||
+            operation.Component is { } component && (component.ComponentId == Guid.Empty || component.InventoryExecutionId == Guid.Empty))
             throw new ArgumentException("Capacità, versione o parametri non supportati.");
         return capability;
     }
@@ -88,6 +110,11 @@ public static class DiagnosticRegistry
                     throw new ArgumentException("Campi diagnostici non validi.");
             }
         }
+        if (permit.Operation.Component is { } component && result.State == DiagnosticExecutionState.Completed &&
+            (!result.Output.TryGetProperty("PhysicalDisks", out var disks) || disks.GetArrayLength() != 1 ||
+             !disks[0].TryGetProperty("Id", out var id) || !Guid.TryParse(id.GetString(), out var diskId) ||
+             diskId != component.ComponentId))
+            throw new ArgumentException("Il risultato non corrisponde al disco autorizzato.");
     }
 
     public static string Evidence(DiagnosticPermit permit, DiagnosticSubmission result) =>

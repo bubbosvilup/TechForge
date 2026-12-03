@@ -59,3 +59,7 @@ Presentation is now isolated in Center (`ComponentPresentation`, `ComponentProje
 ## UX iteration 2 (2026-12-02)
 
 The first iteration was not accepted after the owner's actual inspection. The current composition replaces its strip with a Canvas/Viewbox motherboard schematic and native vector package illustrations. A centered adaptive 60/40 layout pairs it with useful selected details; external device cards follow below. One memory presentation groups modules and OS statistics without merging source hardware IDs. `SensorPresentationState` retains provider readings/execution IDs across scopes; inventory refresh/profile/navigation no longer clear existing observations. Native transport, SMART interpretation and authorization contracts are unchanged in this iteration. See [UX_DESIGN.md](UX_DESIGN.md) and [UX_ITERATION_2.md](UX_ITERATION_2.md).
+
+## D06.1 shared target execution
+
+The primary solution includes the diagnostic projects. Diagnostic Center and Workbench share the engine composition for inventory, storage enumeration and bounded temperature monitoring. Hub and AI retain the portable wire contracts and route requests to the repair session. See [the decision record](UNIFIED_ARCHITECTURE.md).

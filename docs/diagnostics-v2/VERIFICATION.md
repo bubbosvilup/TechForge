@@ -101,3 +101,39 @@ For an isolated main-app idle session, set `LocalData__DirectoryPath` to a new e
 ## UX iteration 2 verification (2026-12-02)
 
 Main build: zero warnings/errors, 166/166 tests. Diagnostics build: zero warnings/errors, 221/221 tests. Total 387/387, including 14 new regression cases above the 373-test baseline. The existing synthetic WPF test was extended for grouped RAM, schematic selection, exact 1280x720/1920x1080/2560x1440/3440x1440 renders, centered maximum width, 60/40 composition and narrow stacking. Images were inspected directly; the initially over-tall wide composition was revised. Unique temporary preview roots isolate each run. Physical DPI and real-device acceptance are separate. See [UX_ITERATION_2.md](UX_ITERATION_2.md) for all previews and the acceptance boundary. No native transport, interpretation, authorization or benchmark gate was changed in this iteration.
+## D06.1 development checkpoint
+
+The starting working tree was clean at `d4a2f5f` on `feature/unified-diagnostic-architecture`. Both final Release builds completed with zero warnings and zero errors. The test target remained .NET 10 with session-scoped major roll-forward to the authorized runtime. There were 392 unique tests across 166 application tests and 226 diagnostic tests.
+
+| Test group | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| Final main solution, application suite | 165/166 | 165/166 | 164/166 |
+| Final main solution, diagnostics suite | 226/226 | 226/226 | 226/226 |
+| Final independent diagnostics solution | 226/226 | 226/226 | 226/226 |
+| Earlier main solution, after fixing service composition | 164/166 | 163/166 | 163/166 |
+| Earlier main diagnostics, after fixing service composition | 226/226 | 226/226 | 226/226 |
+| Earlier independent diagnostics, after fixing service composition | 226/226 | 226/226 | 226/226 |
+| First application runs | 165/166 | 165/166 | 165/166 |
+| First diagnostics runs in both solutions | 225/226 | 225 passed before host abort | 225/226 |
+| Archived baseline application, `d4a2f5f` | 162/166 | 164/166 | 165/166 |
+
+Every application run above reproduced the DPAPI user-profile failure. Final application run 3 also saw a pairing transport error in `RealtimeSubscriptionAndDeliveryAreCaseScopedAndRevocable`. Earlier pairing errors by test name and their investigation are in [Hub lifecycle review](HUB_LIFECYCLE_REVIEW.md). In the archived baseline, run 1 additionally failed `WebAiUsesExistingEngineAndApprovalCannotBeReplayedOrStolen`, `InvalidUploadsAreRejectedAndOriginalImageUploadIsIdempotent` and `RepairSessionUsesTheOperatorSelectedDuration`. Run 2 also failed the upload test. The pairing I/O failure therefore predates this development checkpoint, and its root cause remains open.
+
+The initial diagnostics runs exposed a missing BenchmarkWorkspace service registration and visual fixture timeouts. The dependency now resolves from the same composition as the engine. A focused archived baseline visual run passed. Investigation showed that the inherited visual test instantiated the production WPF App, which can run startup and open an idle Center through the dispatcher. The final fixture uses a generic WPF application and the same theme with synthetic view models. No physical collection, live AI, benchmark, or external network listener was exercised.
+
+The [decision record](UNIFIED_ARCHITECTURE.md) and [file manifest](FILES.md) describe the scope of the initial local checkpoint.
+
+## D06.1 completion verification
+
+Both Release solutions built with zero warnings and errors. The test target remained .NET 10 using session-scoped runtime roll-forward. The completion checkpoint contains 396 unique tests.
+
+| Test group | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| Hardening checkpoint application | 166/167 | 166/167 | 166/167 |
+| Hardening checkpoint diagnostics in the main solution | 228/228 | 228/228 | 228/228 |
+| Completion checkpoint application | 167/168 | 167/168 | 167/168 |
+| Completion checkpoint diagnostics in the main solution | 228/228 | 228/228 | 228/228 |
+
+The independent diagnostics suite passed 228/228 at both checkpoints. Each application run failed only the known DPAPI profile-context test. The pairing I/O error did not reproduce in these runs and remains unresolved. The new tests cover the selected-disk SMART and cached interpretation path with injected providers, stale and cross-session Hub grants, safe refresh and duplicate identity handling, and historical warning isolation in case summaries.
+
+No production window, real device operation, benchmark or live AI ran during completion verification. Physical acceptance remains pending.

@@ -42,13 +42,14 @@ internal static class StorageFixture
 internal sealed class FixtureDiscovery(StorageProtocol protocol) : IStorageDiscovery
 {
     public int Enumerations, Revalidations;
+    public IReadOnlyList<DiscoveredStorageDisk>? Inventory { get; set; }
     public bool Removed;
     public int RemoveOnRevalidation { get; set; } = int.MaxValue;
     public StorageAccessTarget Target { get; } = new(0, new string('A', 64), protocol, true);
     public Task<StorageDiscoverySnapshot> EnumerateAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); Enumerations++;
-        return Task.FromResult(new StorageDiscoverySnapshot([new(StorageFixture.Disk(protocol: protocol), Target)], [], []));
+        return Task.FromResult(new StorageDiscoverySnapshot(Inventory ?? [new(StorageFixture.Disk(protocol: protocol), Target)], [], []));
     }
     public Task<DiscoveredStorageDisk?> RevalidateAsync(StorageAccessTarget target, CancellationToken token)
     {

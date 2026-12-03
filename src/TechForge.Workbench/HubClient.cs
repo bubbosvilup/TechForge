@@ -140,6 +140,11 @@ internal sealed class HubClient : IDisposable
         using var response = await SendRequestAsync(InvestigationPath + $"/permits/{permitId}/verify", JsonContent.Create(new { }), token);
     }
 
+    public async Task ClaimDiagnosticPermitAsync(Guid permitId, CancellationToken token)
+    {
+        using var response = await SendRequestAsync(CasePath + $"/diagnostics/permits/{permitId}/claim", JsonContent.Create(new { }), token);
+    }
+
     public Task<DiagnosticPermit[]> ApproveDiagnosticsAsync(DiagnosticSelection[] operations, Guid? proposalRunId,
         CancellationToken token, Guid? investigationId = null, bool locallyApproved = true, string? repeatReason = null) =>
         PostAsync<DiagnosticPermit[]>(CasePath + "/diagnostics/approve",

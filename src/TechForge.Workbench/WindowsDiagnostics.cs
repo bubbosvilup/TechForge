@@ -30,20 +30,6 @@ internal sealed class WindowsDiagnostics(IWindowsDiagnosticSource source, TimePr
 
     private WindowsDiagnosticQuery[] Queries(string id) => id switch
     {
-        "system" => [
-            new("Windows", "Win32_OperatingSystem", "Caption,Version,BuildNumber"),
-            new("Computer", "Win32_ComputerSystem", "Manufacturer,Model,TotalPhysicalMemory"),
-            new("CPU", "Win32_Processor", "Name,NumberOfCores,NumberOfLogicalProcessors"),
-            new("MemoryModules", "Win32_PhysicalMemory", "Capacity,Speed,Manufacturer,PartNumber"),
-            new("Motherboard", "Win32_BaseBoard", "Manufacturer,Product"),
-            new("BIOS", "Win32_BIOS", "Manufacturer,SMBIOSBIOSVersion"),
-            new("Graphics", "Win32_VideoController", "Name,DriverVersion")],
-        "storage" => [
-            new("PhysicalDisks", "Win32_DiskDrive", "Index,Model,Size,Status"),
-            new("Partitions", "Win32_DiskPartition", "DiskIndex,Index,Size,Type"),
-            new("Volumes", "Win32_Volume", "DriveLetter,FileSystem,Capacity,FreeSpace", "DriveType=3"),
-            new("WindowsStorageHealth", "MSFT_PhysicalDisk", "FriendlyName,Size,MediaType,HealthStatus",
-                Namespace: @"root\Microsoft\Windows\Storage")],
         "performance" => [
             new("CPU", "Win32_PerfFormattedData_PerfOS_Processor", "PercentProcessorTime", "Name='_Total'"),
             new("Memory", "Win32_PerfFormattedData_PerfOS_Memory", "AvailableMBytes,PercentCommittedBytesInUse"),
@@ -81,22 +67,6 @@ internal sealed class WindowsDiagnostics(IWindowsDiagnosticSource source, TimePr
         }
         if (id == "drivers")
             AttachDriverMetadata(tables, token);
-        if (id == "storage")
-        {
-            foreach (var row in tables["WindowsStorageHealth"].Where(x => x.ContainsKey("MediaType")))
-            {
-                row["MediaTypeLabel"] = row["MediaType"] switch
-                {
-                    "3" => "HDD", "4" => "SSD", "5" => "SCM", _ => "Non specificato"
-                };
-                row["WindowsHealthLabel"] = row.GetValueOrDefault("HealthStatus") switch
-                {
-                    "0" => "Regolare", "1" => "Avviso", "2" => "Degradato",
-                    "5" => "Sconosciuto", _ => "Non disponibile"
-                };
-            }
-            tables["Smart"] = [new() { ["Availability"] = "SMART completo non raccolto; lo stato riportato da Windows è distinto." }];
-        }
         // Retain a row only when it fits the output budget, including JSON escaping.
         while (JsonSerializer.SerializeToUtf8Bytes(tables).Length > 24000)
         {

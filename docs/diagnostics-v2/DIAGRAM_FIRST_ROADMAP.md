@@ -1,0 +1,7 @@
+# Diagram First roadmap
+
+Start with **Analizza** and short inventory collection. Use the resulting logical schematic as the diagnostic workspace. Select a component to open its contextual panel, and switch to local temperature labels and history without leaving the schematic.
+
+Render only relationships supported by inventory. Hardware topology and data connections are logical associations. Use grey for unknown coverage, blue for active work, and use green, orange or red for scoped verified results. Preserve prior alerts during active work. A separate indicator can show execution without masking a warning.
+
+Workbench selected-disk commands use repair-session inventory references and explicit local approval. D06.2 can reuse those references, the existing storage safety gates and case evidence summaries. Physical acceptance, provider-specific non-storage reconciliation and richer diagram presentation remain separate work.

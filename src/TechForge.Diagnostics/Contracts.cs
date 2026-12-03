@@ -25,7 +25,8 @@ public sealed record ToolDescriptor(string Id, int ContractVersion, string Displ
 public sealed record Observation(string Id, string HardwareId, string Category, string Label,
     JsonElement? Value, string? Unit, ValueOrigin Origin, MeasurementAvailability Availability,
     EvidenceQuality Quality, string Source, DateTimeOffset Timestamp, string? Limitation = null);
-public sealed record HardwareNode(string Id, string? ParentId, string Category, string Label);
+public sealed record HardwareNode(string Id, string? ParentId, string Category, string Label,
+    ComponentKind Kind = ComponentKind.Unknown);
 public sealed record SensorReading(string Id, string HardwareId, string Category, string Type,
     string Label, string? Unit, double? Value, MeasurementAvailability Availability,
     DateTimeOffset Timestamp, string Source, ValueOrigin Origin = ValueOrigin.Measured,

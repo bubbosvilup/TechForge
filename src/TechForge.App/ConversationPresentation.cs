@@ -6,7 +6,7 @@ public sealed class FinishCaseEdit
 {
     public RepairOutcome Outcome { get; set; }
 }
-public sealed record MessageView(ChatMessage Message, IReadOnlyList<AttachmentItem> Images)
+public sealed record MessageView(ChatMessage Message, IReadOnlyList<AttachmentItem> Images, string? DiagnosticSummary = null)
 {
     public string Author => Message.Kind == MessageKind.ImportedMessage ? Message.Role switch
     {
@@ -27,11 +27,12 @@ public sealed record MessageView(ChatMessage Message, IReadOnlyList<AttachmentIt
     {
         MessageContentType.Command => "Comando / codice · sola consultazione",
         MessageContentType.ToolRequest => "Richiesta strumento · esecuzione non disponibile",
-        MessageContentType.DiagnosticResult => "Risultato diagnostico · espandi per leggere",
+        MessageContentType.DiagnosticResult => DiagnosticSummary ?? "Risultato diagnostico · espandi per leggere",
         MessageContentType.FileAttachment => "Riferimento a un file",
         MessageContentType.Image => "Immagine",
         _ => ""
     };
+
 }
 public sealed record DiagnosticCard(DiagnosticTest Test);
 public sealed record ConversationEvent(CaseEvent Event);

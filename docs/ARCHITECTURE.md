@@ -67,3 +67,7 @@ The Workbench collector interface isolates Windows WMI and screenshot code from 
 ## Milestone 06 intelligence
 
 Transactionally maintained SQLite v3 projections support metrics, local full-text search and revisioned knowledge while preserving the original case records. The intelligence service is composed for the desktop Hub only. [Analytics](ANALYTICS.md) and [knowledge](KNOWLEDGE_ENGINE.md) describe their evidence and query boundaries.
+
+## D06.1 checkpoint
+
+D06.1 reuses the Diagnostics engine in Diagnostic Center and Workbench. Hub continues to persist unverified case-scoped evidence via the existing schema. See [unified diagnostic architecture](diagnostics-v2/UNIFIED_ARCHITECTURE.md).

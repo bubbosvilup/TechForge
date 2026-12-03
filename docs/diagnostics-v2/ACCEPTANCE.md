@@ -90,3 +90,7 @@ Use [ACCEPTANCE_FINDINGS.md](ACCEPTANCE_FINDINGS.md) for the recorded real obser
 ## Iteration 2 visual review
 
 Iteration 1 was explicitly rejected after real owner inspection. Review the replacement motherboard schematic, adaptive columns, RAM grouping and state preservation using [UX_ITERATION_2.md](UX_ITERATION_2.md), including its four exact-size synthetic renders. Baseline tests passing do not imply owner acceptance. Current checks total 387; no real collection or elevated action is part of this iteration's verification.
+
+## D06.1 checkpoint
+
+D06.1 acceptance uses mocked target providers and approved loopback HTTP. Physical acceptance remains pending. On an authorized test computer, enumerate disks, select one disk and review its separate Windows and SMART operations. Verify that changing selection or refreshing inventory makes old grants unusable, and that unsupported transports retain only Windows observations. Check cancellation, permission denial, case history and that provider proposals cannot change the selected disk.

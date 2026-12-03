@@ -18,13 +18,16 @@ public sealed partial class HubServer
         {
             var device = Device(context);
             RequireRepair(device, caseId);
-            await Case(device, caseId, context.RequestAborted);
-            if (input.Length > DiagnosticRegistry.Available.Count)
+            var item = await Case(device, caseId, context.RequestAborted);
+            if (input.Length > DiagnosticRegistry.Available.Count + DiagnosticRegistry.SelectedStorage.Count)
                 throw new ArgumentException("Troppe capacità.");
             foreach (var operation in input)
                 DiagnosticRegistry.Require(operation);
             if (input.Select(x => x.Id).Distinct().Count() != input.Length)
                 throw new ArgumentException("Capacità duplicata.");
+            if (input.Where(x => x.Component is not null).Select(x => x.Component).Distinct().Count() > 1 ||
+                input.Any(x => !IsCurrentComponent(item, device.Id, x.Component)))
+                throw new HubAccessException(409, "Selezione del disco non disponibile nell'inventario corrente.");
             device.AdvertisedDiagnostics = input;
             return Results.NoContent();
         });
@@ -40,10 +43,12 @@ public sealed partial class HubServer
         {
             var device = Device(context);
             RequireRepair(device, caseId);
-            if ((!input.Approved && input.InvestigationId is null) || input.Operations is not { Length: >= 1 and <= 7 })
+            if ((!input.Approved && input.InvestigationId is null) || input.Operations is not { Length: >= 1 } ||
+                input.Operations.Length > DiagnosticRegistry.Available.Count)
                 throw new ArgumentException("Confermare le operazioni esatte sul dispositivo.");
             foreach (var operation in input.Operations)
-                DiagnosticRegistry.Require(operation);
+                if ((DiagnosticRegistry.Require(operation).SideEffects == "BoundedMonitoring" || operation.Component is not null) && !input.Approved)
+                    throw new HubAccessException(403, "Confermare il monitoraggio sul dispositivo di riparazione.");
             if (input.Operations.Select(x => x.Id).Distinct().Count() != input.Operations.Length)
                 throw new ArgumentException("Operazione duplicata.");
 
@@ -53,6 +58,9 @@ public sealed partial class HubServer
                 var item = await Case(device, caseId, context.RequestAborted);
                 if (item.IsArchived)
                     throw new HubAccessException(409, "Riaprire la conversazione archiviata.");
+                if (input.Operations.Any(x => x.Component is not null &&
+                    (!device.AdvertisedDiagnostics.Any(x.Matches) || !IsCurrentComponent(item, device.Id, x.Component))))
+                    throw new HubAccessException(409, "Selezione del disco scaduta o modificata.");
                 var now = Now;
                 var investigation = input.InvestigationId is { } id ? RequireInvestigation(item, device, id) : null;
                 if (investigation is null && item.Investigation is { } active && active.SessionId == device.Id &&
@@ -70,7 +78,7 @@ public sealed partial class HubServer
                 if (input.ProposalRunId is { } run &&
                     (device.DiagnosticProposal is not { } proposal || proposal.RunId != run ||
                     proposal.ExpiresAtUtc <= now || input.Operations.Any(x =>
-                        !proposal.Operations.Any(y => x.Id == y.Id && x.Version == y.Version))))
+                        !proposal.Operations.Any(x.Matches))))
                     throw new HubAccessException(409, "La proposta non è più disponibile per questa sessione.");
                 foreach (var entry in diagnosticPermits)
                     if (entry.Value.ExpiresAtUtc <= now)
@@ -109,12 +117,37 @@ public sealed partial class HubServer
             }
         });
 
+        web.MapPost(DiagnosticRoute + "/permits/{permitId:guid}/claim", async (Guid caseId, Guid permitId, HttpContext context) =>
+        {
+            var device = Device(context);
+            RequireRepair(device, caseId);
+            await commands.WaitAsync(context.RequestAborted);
+            try
+            {
+                var item = await Case(device, caseId, context.RequestAborted);
+                RequireRepair(device, caseId);
+                var now = Now;
+                if (item.IsArchived || !diagnosticPermits.TryGetValue(permitId, out var permit) ||
+                    permit.CaseId != caseId || permit.SessionId != device.Id || permit.ExpiresAtUtc <= now ||
+                    permit.InvestigationId is not null || permit.ClaimedAtUtc is not null ||
+                    !IsCurrentComponent(item, device.Id, permit.Operation.Component) ||
+                    permit.Operation.Component is not null && !device.AdvertisedDiagnostics.Any(permit.Operation.Matches) ||
+                    item.Messages.Any(message => message.Id == permitId) ||
+                    !diagnosticPermits.TryUpdate(permitId, permit with { ClaimedAtUtc = now }, permit))
+                    throw new HubAccessException(403, "Autorizzazione diagnostica non più disponibile.");
+                return Results.NoContent();
+            }
+            finally { commands.Release(); }
+        });
+
         web.MapPost(DiagnosticRoute + "/result", async (Guid caseId, DiagnosticSubmission input, HttpContext context) =>
         {
             var device = Device(context);
             RequireRepair(device, caseId);
             if (!diagnosticPermits.TryGetValue(input.PermitId, out var permit) ||
-                permit.CaseId != caseId || permit.SessionId != device.Id || permit.ExpiresAtUtc <= Now)
+                permit.CaseId != caseId || permit.SessionId != device.Id || permit.ExpiresAtUtc <= Now ||
+                (permit.Operation.Id == "temperature" || permit.Operation.Component is not null) && permit.InvestigationId is null &&
+                permit.ClaimedAtUtc is null && input.State != DiagnosticExecutionState.Cancelled)
                 throw new HubAccessException(403, "Autorizzazione diagnostica scaduta o non associata alla sessione.");
             if (input.StartedAtUtc < permit.ApprovedAtUtc.AddMinutes(-2) ||
                 input.CompletedAtUtc > Now.AddMinutes(2))
@@ -188,7 +221,8 @@ public sealed partial class HubServer
             turn.ProviderNotice += "\nProposte diagnostiche strutturate non disponibili. Usa le capacità manuali in Workbench.";
             return;
         }
-        turn.DiagnosticCapabilities = device.AdvertisedDiagnostics.Select(DiagnosticRegistry.Require).ToArray();
+        turn.DiagnosticCapabilities = device.AdvertisedDiagnostics.Select(x =>
+            DiagnosticRegistry.Require(x) with { SelectedComponent = x.Component }).ToArray();
         turn.Instructions += "\nPuoi proporre una sola selezione di letture diagnostiche con lo strumento Workbench. " +
             "Il tecnico deve approvare sul dispositivo. Nessun risultato è disponibile prima dell'esecuzione. " +
             "Capacità offerte al provider: " + string.Join(" | ", turn.DiagnosticCapabilities.Select(x => $"{x.Id} v{x.Version}: {x.Description}"));
@@ -200,10 +234,11 @@ public sealed partial class HubServer
             result.CaseId != turn.CaseId || device.Profile != DeviceProfile.Repair || !sessions.Authorized(device, turn.CaseId))
             return;
         var empty = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
-        var operations = proposed.Select(x => new DiagnosticSelection(x.Id, x.Version, empty)).ToArray();
+        var operations = proposed.Select(x => new DiagnosticSelection(x.Id, x.Version, empty,
+            turn.DiagnosticCapabilities.SingleOrDefault(y => y.Id == x.Id && y.Version == x.Version)?.SelectedComponent)).ToArray();
         if (operations.DistinctBy(x => x.Id).Count() != operations.Length || operations.Any(x =>
             !turn.DiagnosticCapabilities.Any(y => x.Id == y.Id && x.Version == y.Version) ||
-            !device.AdvertisedDiagnostics.Any(y => x.Id == y.Id && x.Version == y.Version)))
+            !device.AdvertisedDiagnostics.Any(x.Matches)))
             return;
         device.DiagnosticProposal = new(result.RequestId, operations, Now.AddMinutes(5));
     }
@@ -213,5 +248,14 @@ public sealed partial class HubServer
         sessions.Require(device, caseId);
         if (device.Profile != DeviceProfile.Repair || device.CaseId != caseId)
             throw new HubAccessException(403, "Sessione di riparazione richiesta per la diagnostica.");
+    }
+
+    private static bool IsCurrentComponent(RepairCase item, Guid session, DiagnosticComponentReference? component)
+    {
+        if (component is null) return true;
+        var inventory = DiagnosticCaseEvidence.Read(item.Messages)
+            .Where(x => x.SessionId == session && x.Operation == "storage").LastOrDefault();
+        return inventory is not null && inventory.ExecutionId == component.InventoryExecutionId &&
+            inventory.Disks.Any(x => x.Id == component.ComponentId);
     }
 }

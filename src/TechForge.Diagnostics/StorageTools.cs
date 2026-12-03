@@ -6,6 +6,7 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
 {
     private readonly Dictionary<string, DiscoveredStorageDisk> _disks = [];
     private readonly Dictionary<string, StorageInspection> _evidence = [];
+    private readonly Dictionary<string, StorageFinding[]> _historicalFindings = [];
     private IReadOnlyList<StorageVolume> _volumes = [];
     public IReadOnlyList<StorageVolume> CachedVolumes => _volumes;
     internal IReadOnlyList<(StorageVolume Volume, StorageDisk Disk)> CachedBenchmarkTargets => _volumes
@@ -17,11 +18,25 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
     {
         var discovered = await discovery.EnumerateAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        _disks.Clear(); _evidence.Clear();
+        var previous = _disks.Values.ToLookup(d => d.Target.ProviderIdentity);
+        var priorFindings = _historicalFindings.ToDictionary(x => x.Key, x => x.Value);
+        foreach (var (id, inspection) in _evidence)
+            priorFindings[id] = inspection.Findings.Where(f => f.Severity is StorageHealth.Attention or StorageHealth.Critical).ToArray();
+        var identityCounts = discovered.Disks.ToLookup(d => d.Target.ProviderIdentity);
+        _disks.Clear(); _evidence.Clear(); _historicalFindings.Clear();
         _volumes = discovered.Volumes.Take(64).ToArray();
         foreach (var item in discovered.Disks.Take(32))
         {
-            string id = Guid.NewGuid().ToString(); _disks.Add(id, item with { Disk = item.Disk with { Id = id } });
+            var id = Guid.NewGuid().ToString();
+            var providerIdentity = item.Target.ProviderIdentity;
+            var unique = providerIdentity is not null && identityCounts[providerIdentity].Count() == 1;
+            var match = unique && previous[providerIdentity].Count() == 1 ? previous[providerIdentity].Single() : null;
+            var continuity = unique ? match?.Disk.ContinuityId ?? Guid.NewGuid() : (Guid?)null;
+            var status = providerIdentity is null ? "SnapshotOnly" : !unique || previous[providerIdentity].Count() > 1
+                ? "Ambiguous" : match is null ? "New" : "Matched";
+            if (match is not null && priorFindings.TryGetValue(match.Disk.Id, out var findings))
+                _historicalFindings[id] = findings;
+            _disks.Add(id, item with { Disk = item.Disk with { Id = id, ContinuityId = continuity, IdentityStatus = status } });
         }
         return new(_disks.Values.Select(d => d.Disk).ToArray(), null,
             [.. discovered.Limitations.Take(20), "Enumerazione limitata a 32 dischi. Identità di sessione rinnovate a ogni enumerazione; nessuna corrispondenza fisica dedotta per RAID/Storage Spaces."], discovered.Volumes.Take(64).ToArray());
@@ -34,9 +49,13 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
     public async Task<StorageInspection> InspectAsync(string id, bool direct, Guid executionId, CancellationToken token, Action<StorageInspection>? partial = null)
     {
         if (!_disks.TryGetValue(id, out var selected)) throw new SensorBackendUnavailableException("Disco sconosciuto o sessione scaduta; enumerare di nuovo.");
+        if (string.IsNullOrEmpty(selected.Target.Fingerprint))
+            throw new SensorBackendUnavailableException("Identità del disco insufficiente per avviare un'ispezione mirata.");
         var current = await discovery.RevalidateAsync(selected.Target, token).ConfigureAwait(false);
         if (current is null) { _disks.Remove(id); _evidence.Remove(id); throw new SensorBackendUnavailableException("Disco rimosso o identità/topologia cambiata; nessun accesso diretto eseguito."); }
-        var previousFindings = _evidence.TryGetValue(id, out var previousEvidence) ? previousEvidence.Findings.Where(f => f.Severity is StorageHealth.Attention or StorageHealth.Critical).Select(f => f with { Explanation = f.Explanation.StartsWith("Riscontro precedente", StringComparison.Ordinal) ? f.Explanation : "Riscontro precedente conservato; questa lettura non ne conferma la risoluzione. " + f.Explanation }).ToArray() : [];
+        var previousFindings = (_evidence.TryGetValue(id, out var previousEvidence) ? previousEvidence.Findings :
+            _historicalFindings.GetValueOrDefault(id) ?? []).Where(f => f.Severity is StorageHealth.Attention or StorageHealth.Critical)
+            .Select(f => f with { Explanation = f.Explanation.StartsWith("Riscontro precedente", StringComparison.Ordinal) ? f.Explanation : "Riscontro precedente conservato; questa lettura non ne conferma la risoluzione. " + f.Explanation }).ToArray();
         var fields = new List<StorageField>
         {
             new("windows.health", "Salute riportata Windows", current.Disk.WindowsHealth, null, ValueOrigin.Reported, MeasurementAvailability.Available, "Windows MSFT_Disk.HealthStatus"),
@@ -45,7 +64,8 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
         try { fields.AddRange(await reliability.ReadAsync(selected.Target, token).ConfigureAwait(false)); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex) { limits.Add(ex is UnauthorizedAccessException ? "Contatori Windows: accesso negato dal provider." : "Contatori Windows non disponibili: errore del provider; nessuna associazione dedotta."); limits.Add("Reliability technical detail: " + ex.GetType().Name + ": " + ex.Message); }
-        var attributes = new List<AtaSmartAttribute>(); string? raw = null; var reportedDisk = current.Disk with { MediaType = selected.Disk.MediaType, Partitions = selected.Disk.Partitions, Id = id };
+        var attributes = new List<AtaSmartAttribute>(); string? raw = null; var reportedDisk = current.Disk with { MediaType = selected.Disk.MediaType, Partitions = selected.Disk.Partitions, Id = id,
+            ContinuityId = selected.Disk.ContinuityId, IdentityStatus = selected.Disk.IdentityStatus };
         var availability = MeasurementAvailability.Unsupported; string reason = "Lettura di protocollo non richiesta; i contatori Windows non costituiscono una tabella SMART completa.";
         if (direct)
         {

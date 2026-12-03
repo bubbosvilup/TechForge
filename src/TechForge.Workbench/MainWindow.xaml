@@ -56,6 +56,13 @@
                         <Button Content="_Conferma operazioni selezionate" Click="Diagnostics_Click"/>
                         <Button Content="Reinvia risultati in attesa" Click="Resubmit_Click"/>
                     </WrapPanel>
+                    <ComboBox x:Name="DiagnosticDisk" DisplayMemberPath="Model" SelectionChanged="DiagnosticDisk_SelectionChanged"
+                              AutomationProperties.Name="Disco da diagnosticare" />
+                    <WrapPanel>
+                        <Button Content="Ispeziona disco" Tag="storage.inspect" Click="SelectedStorage_Click"/>
+                        <Button Content="Leggi SMART/NVMe" Tag="storage.smart.read" Click="SelectedStorage_Click"/>
+                        <Button Content="Interpreta evidenza" Tag="storage.health.analyze" Click="SelectedStorage_Click"/>
+                    </WrapPanel>
                 </StackPanel>
             </Expander>
         </StackPanel>

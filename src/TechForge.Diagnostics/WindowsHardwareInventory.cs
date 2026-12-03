@@ -21,6 +21,19 @@ public sealed class WindowsExecutionEnvironment : IExecutionEnvironment
 
 public sealed class WindowsHardwareInventory : IHardwareInventory
 {
+    private static ComponentKind Kind(string windowsClass) => windowsClass switch
+    {
+        "Win32_ComputerSystem" => ComponentKind.System,
+        "Win32_OperatingSystem" => ComponentKind.WindowsInstallation,
+        "Win32_Processor" => ComponentKind.Cpu,
+        "Win32_PhysicalMemory" => ComponentKind.MemoryModule,
+        "Win32_BaseBoard" => ComponentKind.Motherboard,
+        "Win32_VideoController" => ComponentKind.Gpu,
+        "Win32_Battery" => ComponentKind.Battery,
+        "Win32_BIOS" => ComponentKind.Firmware,
+        // The two inventory providers are not reconciled here. Physical disks come from storage enumeration.
+        _ => ComponentKind.Unknown
+    };
     private sealed record Field(string Property, string Label, string? Unit = null, double Scale = 1);
     private sealed record Query(string Category, string Class, Field[] Fields, string Scope = @"root\cimv2");
     private static readonly Query[] Queries =
@@ -31,7 +44,8 @@ public sealed class WindowsHardwareInventory : IHardwareInventory
             new("CurrentClockSpeed", "Reported current clock", "MHz"), new("L2CacheSize", "L2 cache", "bytes", 1024), new("L3CacheSize", "L3 cache", "bytes", 1024)]),
         new("Memory", "Win32_ComputerSystem", [new("TotalPhysicalMemory", "Installed physical memory (OS reported)", "bytes"), new("Manufacturer", "Computer manufacturer"), new("Model", "Computer model"), new("PCSystemType", "Computer type (Windows enumeration)")]),
         new("Memory", "Win32_OperatingSystem", [new("FreePhysicalMemory", "Available physical memory", "bytes", 1024),
-            new("TotalVisibleMemorySize", "OS visible physical memory", "bytes", 1024)]),
+            new("TotalVisibleMemorySize", "OS visible physical memory", "bytes", 1024), new("Caption", "Windows edition"),
+            new("Version", "Windows version"), new("BuildNumber", "Windows build")]),
         new("Memory", "Win32_PhysicalMemory", [new("Capacity", "Module capacity", "bytes"), new("SMBIOSMemoryType", "Memory type (SMBIOS enumeration)"),
             new("ConfiguredClockSpeed", "Configured memory speed (firmware reported)", "MHz"), new("Manufacturer", "Module manufacturer"),
             new("PartNumber", "Module part number"), new("DeviceLocator", "Reported slot"), new("BankLabel", "Reported bank")]),
@@ -68,7 +82,7 @@ public sealed class WindowsHardwareInventory : IHardwareInventory
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         if (++count > 32) { limitation("Device enumeration capped at 32 entries per Windows class."); break; }
-                        var node = new HardwareNode(Guid.NewGuid().ToString(), null, query.Category, $"{query.Class} #{count}");
+                        var node = new HardwareNode(Guid.NewGuid().ToString(), null, query.Category, $"{query.Class} #{count}", Kind(query.Class));
                         hardware(node);
                         foreach (var field in query.Fields)
                         {
@@ -126,7 +140,7 @@ public sealed class WindowsHardwareInventory : IHardwareInventory
             EvidenceQuality.Unavailable, "Windows inventory", DateTimeOffset.UtcNow, reason));
         void MissingQuery(Query query, MeasurementAvailability availability)
         {
-            var node = new HardwareNode(Guid.NewGuid().ToString(), null, query.Category, query.Class + " (unavailable)");
+            var node = new HardwareNode(Guid.NewGuid().ToString(), null, query.Category, query.Class + " (unavailable)", Kind(query.Class));
             hardware(node);
             foreach (var field in query.Fields)
                 observation(new(Guid.NewGuid().ToString(), node.Id, query.Category, field.Label, null, field.Unit,
