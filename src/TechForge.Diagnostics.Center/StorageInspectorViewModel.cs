@@ -11,6 +11,7 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
     private DiagnosticResult? _lastResult;
     private StorageInspection? _inspection;
     private readonly Dictionary<string, StorageInspection> _reports = [];
+    private readonly Dictionary<Guid, StorageInspection> _previousWarnings = [];
     public ObservableCollection<DiskPresentation> DiskCards { get; } = [];
     public ObservableCollection<VolumePresentation> VolumeCards { get; } = [];
     [ObservableProperty] private DiskPresentation? selectedCard;
@@ -38,13 +39,33 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
     public IReadOnlyList<ComponentPresentation> ComponentSummaries => Disks.Select(d =>
     {
         _reports.TryGetValue(d.Id, out var report);
+        var historical = d.ContinuityId is { } continuity && d.IdentityStatus == "Matched"
+            ? _previousWarnings.GetValueOrDefault(continuity) : null;
+        var health = report?.OverallHealth ?? StorageHealth.Unknown;
+        if (historical is { OverallHealth: StorageHealth.Attention or StorageHealth.Critical } && (int)historical.OverallHealth > (int)health)
+            health = historical.OverallHealth;
         var temperature = report?.Fields.FirstOrDefault(f => f.Id is "nvme.temperature" or "ata.temperature" or "windows.Temperature" && f.Availability == MeasurementAvailability.Available && f.Value is not null);
         string? temperatureText = temperature?.Value is { } value ? "Temperatura: " + value + (temperature.Unit is null ? "" : " " + temperature.Unit) : null;
-        var model = new ComponentPresentation { Id = d.Id, Category = "Storage", Model = HardwareDisplay.DiskName(d.Model), OriginalIdentifier = d.Model, CapacityText = HardwareDisplay.Capacity(d.CapacityBytes), Measurements = [new("Capacità", HardwareDisplay.Capacity(d.CapacityBytes)), new("Interfaccia", d.Interface), new("Firmware", d.Firmware ?? "—")],
+        var volumes = d.Partitions.SelectMany(p => p.Volumes).DistinctBy(v => v.Id).ToArray();
+        var shared = Disks.Where(disk => disk.Id != d.Id).SelectMany(disk => disk.Partitions)
+            .SelectMany(p => p.Volumes).Select(v => v.Id).ToHashSet();
+        var model = new ComponentPresentation { Id = d.Id, Category = "Storage", Model = HardwareDisplay.DiskName(d.Model), OriginalIdentifier = d.Model, CapacityText = HardwareDisplay.Capacity(d.CapacityBytes),
+            Volumes = volumes.Where(v => !shared.Contains(v.Id)).Select(v => new VolumePresentation(v)).ToArray(),
+            VolumeLetters = string.Join(" ", volumes.Select(v => v.DriveLetter).OfType<string>()),
+            MediaLabel = d.MediaType.StartsWith("HDD") ? "HDD" : d.MediaType.StartsWith("SSD") || d.MediaType.StartsWith("Solid state") ? d.Interface + " SSD" : "Supporto non determinato",
+            DiagramIllustration = d.MediaType.StartsWith("HDD") ? "Hdd" : d.Interface == "NVMe" ? "Nvme" :
+                d.Interface == "SATA" && d.MediaType.StartsWith("SSD") ? "SataSsd" : "Storage",
+            Measurements = [new("Capacità", HardwareDisplay.Capacity(d.CapacityBytes)), new("Interfaccia", d.Interface), new("Firmware", d.Firmware ?? "—"),
+                .. (report?.Fields.Where(f => f.Availability == MeasurementAvailability.Available)
+                    .Take(8).Select(f => new KeyMeasurement(f.Label, $"{f.Value} {f.Unit}")) ?? [])],
             Essentials = new[] { d.Interface, temperatureText }.OfType<string>().ToArray(), Evidence = [],
             ObservedAt = report?.ObservedAt ?? _lastResult?.CompletedAt ?? DateTimeOffset.UtcNow,
-            Health = report?.OverallHealth switch { StorageHealth.Good => ComponentHealth.ClearWithinScope, StorageHealth.Attention => ComponentHealth.Attention, StorageHealth.Critical => ComponentHealth.Critical, _ => ComponentHealth.Unverified },
-            Scope = report is null ? "Identificazione Windows; SMART non raccolto. Aprire Storage per l’analisi." : "Indicatori SMART/Windows raccolti; prestazioni, filesystem e integrità completa non verificati. Evidenza originale e riscontri nella pagina Storage.", IsRunning = IsBusy && SelectedDisk?.Id == d.Id };
+            Health = health switch { StorageHealth.Good => ComponentHealth.ClearWithinScope, StorageHealth.Attention => ComponentHealth.Attention, StorageHealth.Critical => ComponentHealth.Critical, _ => ComponentHealth.Unverified },
+            Scope = report is null ? "Identificazione Windows; SMART non raccolto." : "Indicatori SMART/Windows raccolti; integrità completa non verificata.",
+            Findings = [.. (report?.Findings.Select(f => f.Explanation) ?? []),
+                .. (historical?.Findings.Where(f => f.Severity is StorageHealth.Attention or StorageHealth.Critical)
+                    .Select(f => "Riscontro precedente: " + f.Explanation) ?? [])],
+            IsRunning = IsBusy && SelectedDisk?.Id == d.Id };
         return model;
     }).ToArray();
     private void NotifyDetails() { foreach (var name in new[] { nameof(HasAta), nameof(HasNvme), nameof(HasFields), nameof(Temperature), nameof(PowerOnHours), nameof(PowerCycles), nameof(Wear), nameof(HealthText), nameof(HealthColor), nameof(ProtocolMessage), nameof(Freshness) }) OnPropertyChanged(name); }
@@ -96,6 +117,13 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
         Apply(result);
         if (result.Storage is not null)
         {
+            foreach (var report in _reports.Values.Where(report => report.Disk.ContinuityId is not null &&
+                report.OverallHealth is StorageHealth.Attention or StorageHealth.Critical))
+                _previousWarnings[report.Disk.ContinuityId!.Value] = report;
+            var retained = result.Storage.Disks.Where(d => d.ContinuityId is not null && d.IdentityStatus == "Matched")
+                .Select(d => d.ContinuityId!.Value).ToHashSet();
+            foreach (var removed in _previousWarnings.Keys.Where(id => !retained.Contains(id)).ToArray())
+                _previousWarnings.Remove(removed);
             SelectedDisk = null; _reports.Clear(); Disks.Clear(); DiskCards.Clear(); foreach (var disk in result.Storage.Disks) { Disks.Add(disk); DiskCards.Add(new(disk)); }
             SelectedDisk = Disks.FirstOrDefault();
             if (SelectedDisk is null) Summary = "Nessun disco enumerabile dal provider Windows. Nessun altro trasporto tentato.";

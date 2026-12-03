@@ -45,7 +45,7 @@ public static class HardwareDisplay
         return IsUsefulName(board) ? Name(board) : inventory is null ? "Il tuo computer, a colpo d’occhio" : "Computer rilevato";
     }
     public static string WindowsHealth(string value) => value switch { "Healthy" => "Nessuna criticità riportata da Windows", "Warning" => "Attenzione riportata da Windows", "Unhealthy" => "Criticità riportata da Windows", _ => "Non determinato" };
-    public static string Category(string value) => value switch { "Cpu" => "Processore", "Gpu" => "Grafica", "Memory" => "Memoria", "Motherboard" => "Scheda madre", "Firmware" => "Firmware", "Storage" => "Disco", "Battery" => "Batteria", _ => "Componente" };
+    public static string Category(string value) => value switch { "Cpu" => "Processore", "Gpu" => "Grafica", "Memory" => "Memoria", "Motherboard" => "Scheda madre", "Firmware" => "Firmware", "Storage" => "Disco", "Battery" => "Batteria", "PowerSupply" => "Alimentazione", "WindowsInstallation" => "Sistema operativo", _ => "Componente" };
     public static string Measurement(double? value, string? unit) => value is null || !double.IsFinite(value.Value) ? "—" : value.Value.ToString("0.##", CultureInfo.GetCultureInfo("it-IT")) + (string.IsNullOrEmpty(unit) ? "" : " " + unit);
     public static string CpuFrequency(IEnumerable<SensorReading> readings)
     {
@@ -69,6 +69,13 @@ public sealed partial class ComponentPresentation : ObservableObject
     public IReadOnlyList<KeyMeasurement> Measurements { get; init; } = [];
     public string ModuleSummary { get; init; } = "";
     public string CapacityText { get; init; } = "";
+    public string MediaLabel { get; init; } = "";
+    public string VolumeLetters { get; init; } = "";
+    public IReadOnlyList<VolumePresentation> Volumes { get; init; } = [];
+    public IReadOnlyList<string> Findings { get; init; } = [];
+    public bool IsStorage => Category == "Storage";
+    public string? DiagramIllustration { get; init; }
+    public string Illustration => DiagramIllustration ?? Category;
     public string OriginalIdentifier { get; init; } = "";
     public string SourceDescription { get; init; } = "Inventario Windows";
     [ObservableProperty] private ComponentPresentation? selectedModule;
@@ -105,6 +112,11 @@ public static class ComponentProjector
     {
         var source = Create(inventory, sensors, retainedReadings);
         var result = source.Where(c => c.Category != "Memory").ToList();
+        if (inventory?.Observations.FirstOrDefault(o => o.Label == "Computer type (Windows enumeration)" &&
+            o.Availability == MeasurementAvailability.Available && o.Value?.ToString() == "1") is { } desktop)
+            result.Add(new() { Id = $"power:{desktop.HardwareId}", Category = "PowerSupply", Model = "Alimentatore non identificato",
+                Essentials = ["Modello e potenza non disponibili"], Evidence = [], ObservedAt = desktop.Timestamp,
+                Scope = "Rappresentazione dell’alimentazione. Nessuna osservazione sull’alimentatore." });
         var memoryEvidence = inventory?.Observations.Where(o => o.Category == "Memory" && o.Label is not ("Computer model" or "Computer manufacturer" or "Computer type (Windows enumeration)")).ToArray() ?? [];
         var modules = source.Where(c => c.Category == "Memory" && c.Evidence.Any(o => o.Label == "Module capacity") && c.Evidence.Any(o => o.Availability == MeasurementAvailability.Available && o.Label is "Module capacity" or "Module manufacturer" or "Reported slot" or "Module part number")).ToArray();
         if (memoryEvidence.Length == 0) return result;
@@ -148,6 +160,10 @@ public static class ComponentProjector
             double? Number(string label) => double.TryParse(Text(label), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
             var lines = new List<string>();
             string model = HardwareDisplay.Name(Text("Model") ?? Text("GPU model") ?? Text("Drive model"));
+            if (node.Kind == ComponentKind.WindowsInstallation && Text("Windows edition") is { } edition)
+                result.Add(new() { Id = $"os:{node.Id}", Category = "WindowsInstallation", Model = edition,
+                    Essentials = [Text("Windows build") is { } build ? $"Build {build}" : "Build non disponibile"],
+                    Evidence = evidence, ObservedAt = inventory.CompletedAt });
             switch (node.Category)
             {
                 case "Cpu":
@@ -181,7 +197,8 @@ public static class ComponentProjector
             result.Add(new() { Id = node.Id, Category = node.Category, Model = model, Essentials = lines, Evidence = evidence,
                 ObservedAt = evidence.Select(o => o.Timestamp).DefaultIfEmpty(inventory.CompletedAt).Max(),
                 OriginalIdentifier = Text("Model") ?? Text("GPU model") ?? Text("Drive model") ?? "",
-                CapacityText = node.Category == "Storage" ? HardwareDisplay.Capacity(Number("Reported drive capacity")) : "",
+                CapacityText = node.Category switch { "Storage" => HardwareDisplay.Capacity(Number("Reported drive capacity")),
+                    "Memory" => HardwareDisplay.Capacity(Number("Module capacity"), true), _ => "" },
                 Measurements = node.Category switch
                 {
                     "Cpu" => [new("Core / thread", $"{Text("Physical cores") ?? "—"} / {Text("Logical processors") ?? "—"}"), new("Utilizzo riportato", HardwareDisplay.Measurement(Number("Reported processor load"), "%")), new("Clock riportato", HardwareDisplay.Measurement(Number("Reported current clock"), "MHz"))],

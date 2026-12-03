@@ -10,5 +10,11 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <ProjectReference Include="../TechForge.Core/TechForge.Core.csproj" />
     <ProjectReference Include="../TechForge.Diagnostics/TechForge.Diagnostics.csproj" />
+    <Compile Include="../TechForge.Diagnostics.Center/DiagramContext.cs" Link="Diagram/DiagramContext.cs" />
+    <Compile Include="../TechForge.Diagnostics.Center/ComponentPresentation.cs" Link="Diagram/ComponentPresentation.cs" />
+    <Compile Include="../TechForge.Diagnostics.Center/ComponentIllustration.cs" Link="Diagram/ComponentIllustration.cs" />
+    <Compile Include="../TechForge.Diagnostics.Center/ComponentTopology.xaml.cs" Link="Diagram/ComponentTopology.xaml.cs" />
+    <Compile Include="../TechForge.Diagnostics.Center/AdaptiveOverviewPanel.cs" Link="Diagram/AdaptiveOverviewPanel.cs" />
+    <Page Include="../TechForge.Diagnostics.Center/ComponentTopology.xaml" Link="Diagram/ComponentTopology.xaml" />
   </ItemGroup>
 </Project>

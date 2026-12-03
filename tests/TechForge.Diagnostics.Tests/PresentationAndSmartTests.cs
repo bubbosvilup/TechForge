@@ -53,6 +53,27 @@ public sealed class PresentationAndSmartTests
         var volume=new VolumePresentation(new("test","C:","NTFS",1000,250,750)); Assert.Equal(75,volume.UsedPercent); Assert.True(volume.UsageKnown);
         volume=new(new("test",null,null,1000,null,null)); Assert.False(volume.UsageKnown); Assert.Contains("—",volume.Usage);
     }
+    [Fact]
+    public async Task DiagramAnalysisIsExplicitAndSelectionDoesNotInspectStorage()
+    {
+        var (storageEngine, _, discovery, _, protocol) = StorageFixture.Create();
+        var interaction = new FixtureInteraction();
+        var storage = new StorageInspectorViewModel(storageEngine, interaction, new TestEnvironment());
+        var inventory = new FixtureInventory();
+        var hardware = new DiagnosticEngine(new([new InventoryTool(inventory)]), new TestEnvironment());
+        var model = new DiagnosticCenterViewModel(hardware, interaction, storage);
+        Assert.False(model.HasComponents);
+        Assert.Equal(0, inventory.Calls);
+        Assert.Equal(0, discovery.Enumerations);
+        await model.AnalyzeComputerCommand.ExecuteAsync(null);
+        Assert.Equal(1, inventory.Calls);
+        Assert.Equal(1, discovery.Enumerations);
+        var disk = Assert.Single(model.Components, component => component.IsStorage);
+        model.SelectComponentCommand.Execute(disk);
+        Assert.Equal(disk.Id, storage.SelectedDisk?.Id);
+        Assert.Equal(0, discovery.Revalidations);
+        Assert.Equal(0, protocol.Reads);
+    }
     [Fact] public void ReliabilityAssociationRequiresUniqueBidirectionalProviderRelationship()
     {
         Assert.Equal("r1",StorageReliabilityAssociation.UniqueCounter("diskA",[("diskA","r1"),("diskB","r2")]));
@@ -179,11 +200,31 @@ internal sealed class RichInventory : IHardwareInventory
         }
     }
 }
-internal sealed class DesignStorageDiscovery : IStorageDiscovery
+internal sealed class DesignStorageDiscovery(bool multiVolume = false) : IStorageDiscovery
 {
     private readonly StorageAccessTarget[] _targets = [new(0, new string('A',64), StorageProtocol.Nvme,true),new(1,new string('B',64),StorageProtocol.Nvme,true)];
     private readonly StorageVolume[] _volumes = [new("synthetic-volume-a","C:","NTFS",1000000000000,250000000000,750000000000),new("synthetic-volume-b","D:","NTFS",1000000000000,null,null)];
-    private DiscoveredStorageDisk Disk(int i) => new(StorageFixture.Disk(protocol:StorageProtocol.Nvme) with { Model=$"Unità sintetica {i+1}",CapacityBytes=1000000000000,NativeQueryStatus="RequiresLocalApproval",Partitions=[new($"synthetic-p{i}",1,null,1000000000000,[_volumes[i]],"WindowsReported (synthetic fixture)")] },_targets[i]);
-    public Task<StorageDiscoverySnapshot> EnumerateAsync(CancellationToken token) { token.ThrowIfCancellationRequested(); return Task.FromResult(new StorageDiscoverySnapshot([Disk(0),Disk(1)],_volumes,[])); }
+    private readonly StorageVolume _extra = new("synthetic-volume-extra", "F:", "NTFS", 200000000000, 150000000000, 50000000000);
+    private DiscoveredStorageDisk Disk(int i)
+    {
+        var first = i == 0 && multiVolume;
+        StorageVolume[] volumes = first
+            ? [_volumes[0] with { DriveLetter = "E:", TotalBytes = 800000000000, UsedBytes = 550000000000 }, _extra]
+            : [_volumes[i]];
+        return new(StorageFixture.Disk(protocol: StorageProtocol.Nvme) with
+        {
+            Model = $"Unità sintetica {i + 1}", CapacityBytes = 1000000000000, NativeQueryStatus = "RequiresLocalApproval",
+            Interface = first ? "NVMe" : "Nvme", MediaType = first ? "SSD (Windows reported)" : "Unknown",
+            Partitions = volumes.Select((volume, n) => new StoragePartition($"synthetic-p{i}-{n}", (uint)(n + 1), null,
+                volume.TotalBytes, [volume], "WindowsReported (synthetic fixture)")).ToArray()
+        }, _targets[i]);
+    }
+    public Task<StorageDiscoverySnapshot> EnumerateAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var disks = new[] { Disk(0), Disk(1) };
+        return Task.FromResult(new StorageDiscoverySnapshot(disks,
+            disks.SelectMany(d => d.Disk.Partitions).SelectMany(p => p.Volumes).ToArray(), []));
+    }
     public Task<DiscoveredStorageDisk?> RevalidateAsync(StorageAccessTarget target,CancellationToken token) { token.ThrowIfCancellationRequested(); return Task.FromResult<DiscoveredStorageDisk?>(_targets.Contains(target)?Disk((int)target.DiskNumber):null); }
 }

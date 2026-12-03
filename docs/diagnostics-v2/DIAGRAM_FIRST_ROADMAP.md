@@ -5,3 +5,7 @@ Start with **Analizza** and short inventory collection. Use the resulting logica
 Render only relationships supported by inventory. Hardware topology and data connections are logical associations. Use grey for unknown coverage, blue for active work, and use green, orange or red for scoped verified results. Preserve prior alerts during active work. A separate indicator can show execution without masking a warning.
 
 Workbench selected-disk commands use repair-session inventory references and explicit local approval. D06.2 can reuse those references, the existing storage safety gates and case evidence summaries. Physical acceptance, provider-specific non-storage reconciliation and richer diagram presentation remain separate work.
+
+## D06.2
+
+D06.2 makes the shared schematic the primary selection surface in Diagnostic Center and Workbench. Next steps can attach temperature labels, sequence progress and procedure status to the existing component context. See [Diagram First](DIAGRAM_FIRST.md).

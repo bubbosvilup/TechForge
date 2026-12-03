@@ -152,3 +152,7 @@ D06.1 adds WindowsDiagnosticComposition.cs, ComponentIdentity.cs, ComponentDiagn
 DiagnosticTheme.xaml contains the shared WPF resources extracted from App.xaml. The visual test loads these resources with a synthetic application and injected providers so the dispatcher cannot open the production application.
 
 The completion changes extend Core Diagnostics.cs and add DiagnosticCaseEvidence.cs. HubDiagnostics.cs and HubInvestigations.cs bind selected-component grants and AI proposals. StorageContracts.cs, StorageTools.cs and WindowsStorageDiscovery.cs implement private disk reconciliation. Workbench MainWindow, SharedDiagnosticCollector and WorkbenchViewModel present selected operations and case summaries. The desktop conversation view consumes the same summaries. Regressions are covered in HubNetworkingTests.cs, WorkbenchTests.cs and WorkbenchBridgeTests.cs using synthetic data.
+
+## D06.2
+
+D06.2 updates ComponentTopology, ComponentIllustration, ComponentPresentation, AdaptiveOverviewPanel, DiagnosticCenterViewModel, StorageInspectorViewModel and both WPF windows. DiagramContext.cs is the shared selection contract. ConnectedDiagram.cs projects Workbench case evidence. Workbench links the shared control sources. VisualAcceptanceTests.cs and PresentationAndSmartTests.cs cover synthetic verification.

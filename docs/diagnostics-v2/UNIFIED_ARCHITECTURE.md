@@ -36,3 +36,7 @@ Revocation rejects a new claim and subsequent submission. Once a local read has 
 ## Extension points
 
 New transport operations need validation on both sides. A future sequence can compose registered operations using their bounds, target and explicit prerequisites. See [component identity](COMPONENT_IDENTITY.md) and [workflow architecture](WORKFLOW_ARCHITECTURE.md).
+
+## D06.2
+
+D06.2 shares the WPF component topology and presentation across the standalone and connected hosts. The selected storage command still crosses the D06.1 permit and native identity boundaries. See [Diagram First](DIAGRAM_FIRST.md).

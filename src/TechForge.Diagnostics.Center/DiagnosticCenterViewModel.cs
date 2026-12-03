@@ -45,7 +45,7 @@ public sealed record InventoryBranch(string Label, IReadOnlyList<InventoryBranch
 public sealed record SensorFilter(string Value, string Label);
 public sealed record AccessProfileChoice(HardwareAccessProfile Value, string Label);
 
-public sealed partial class DiagnosticCenterViewModel : ObservableObject
+public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagramContext
 {
     private readonly DiagnosticEngine _engine;
     private readonly ILocalInteraction _interaction;
@@ -72,7 +72,13 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     public IReadOnlyList<SensorMetric> SelectedMetrics => Metrics.Where(m => m.Category == SelectedComponent?.Category).ToArray();
     public IReadOnlyList<TelemetryGroup> SelectedTelemetryGroups => SelectedMetrics.GroupBy(m => m.DeviceId).Select(g => new TelemetryGroup("Telemetria · " + g.First().DeviceLabel, g.ToArray(), SelectedComponent?.Category != "Gpu")).ToArray();
     public string NextStep => HasInventory ? "Seleziona un componente nello schema per esaminarlo." : Storage?.Disks.Count > 0 ? "Dischi disponibili. Rileva il computer per aggiungere CPU, memoria e grafica." : "Rileva i componenti. Nessuna verifica attiva viene avviata.";
-    partial void OnSelectedComponentChanged(ComponentPresentation? value) { OnPropertyChanged(nameof(SelectedMetrics)); OnPropertyChanged(nameof(SelectedTelemetryGroups)); }
+    partial void OnSelectedComponentChanged(ComponentPresentation? value)
+    {
+        OnPropertyChanged(nameof(SelectedMetrics)); OnPropertyChanged(nameof(SelectedTelemetryGroups));
+        if (value is { IsStorage: true } && Storage is { } storage &&
+            storage.Disks.FirstOrDefault(d => d.Id == value.Id) is { } disk && storage.SelectedDisk?.Id != disk.Id)
+            storage.SelectedDisk = disk;
+    }
     [RelayCommand] private void SelectComponent(ComponentPresentation component) => SelectedComponent = component;
     public void RefreshFreshness() { OnPropertyChanged(nameof(OverviewMetrics)); OnPropertyChanged(nameof(SelectedMetrics)); OnPropertyChanged(nameof(SelectedTelemetryGroups)); Storage?.RefreshFreshness(); foreach (var item in Components) item.RefreshFreshness(DateTimeOffset.UtcNow); }
     private void RefreshPresentation()
@@ -145,7 +151,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     partial void OnSensorTypeChanged(string value) => RefreshRows();
     partial void OnSearchChanged(string value) => RefreshRows();
     partial void OnIsBusyChanged(bool value)
-    { foreach (var item in Components) item.IsRunning = value || Storage?.IsBusy == true && Storage.SelectedDisk?.Id == item.Id; OnPropertyChanged(nameof(AnyBusy)); OnPropertyChanged(nameof(IsIdle)); CollectCommand.NotifyCanExecuteChanged(); InventoryCommand.NotifyCanExecuteChanged(); SnapshotCommand.NotifyCanExecuteChanged(); StartMonitoringCommand.NotifyCanExecuteChanged(); ResetStatisticsCommand.NotifyCanExecuteChanged(); ExportCommand.NotifyCanExecuteChanged(); StopCommand.NotifyCanExecuteChanged(); }
+    { foreach (var item in Components) item.IsRunning = Storage?.IsBusy == true && Storage.SelectedDisk?.Id == item.Id; OnPropertyChanged(nameof(AnyBusy)); OnPropertyChanged(nameof(IsIdle)); CollectCommand.NotifyCanExecuteChanged(); InventoryCommand.NotifyCanExecuteChanged(); AnalyzeComputerCommand.NotifyCanExecuteChanged(); SnapshotCommand.NotifyCanExecuteChanged(); StartMonitoringCommand.NotifyCanExecuteChanged(); ResetStatisticsCommand.NotifyCanExecuteChanged(); ExportCommand.NotifyCanExecuteChanged(); StopCommand.NotifyCanExecuteChanged(); }
     private bool CanStart() => !AnyBusy && AccessProfile != HardwareAccessProfile.Professional;
     private bool CanStop() => IsBusy;
     private bool CanExport() => !IsBusy && _lastResult is not null;
@@ -155,6 +161,19 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject
     {
         if (AccessProfile == HardwareAccessProfile.Professional) { Status = "Professional bloccato; selezionare Standard per l'inventario Windows."; return; }
         await RunAsync(async token => Apply(await _engine.ExecuteAsync("hardware.inventory", DiagnosticJson.Element(new { }), cancellationToken: token)));
+    }
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private async Task AnalyzeComputerAsync()
+    {
+        var acquired = false;
+        await RunAsync(async token =>
+        {
+            var result = await _engine.ExecuteAsync("hardware.inventory", DiagnosticJson.Element(new { }), cancellationToken: token);
+            Apply(result);
+            acquired = !token.IsCancellationRequested && result.State is CompletionState.Completed or CompletionState.Partial;
+        });
+        if (acquired && Storage is { } storage && storage.EnumerateCommand.CanExecute(null))
+            await storage.EnumerateCommand.ExecuteAsync(null);
     }
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task CollectAsync() => await RunAsync(async token =>

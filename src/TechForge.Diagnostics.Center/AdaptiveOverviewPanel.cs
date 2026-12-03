@@ -3,11 +3,12 @@ using System.Windows.Controls;
 
 namespace TechForge.Diagnostics.Center;
 
-/// <summary>Two-column 60/40 composition, stacked at narrow widths. No fixed monitor assumptions.</summary>
+/// <summary>Diagram-focused composition with stacked details at narrow widths.</summary>
 public sealed class AdaptiveOverviewPanel : Panel
 {
     public const double StackedThreshold = 1080;
     public const double Gap = 24;
+    public const double DiagramFraction = .68;
     public bool IsStacked { get; private set; }
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -19,7 +20,7 @@ public sealed class AdaptiveOverviewPanel : Panel
             foreach (UIElement child in InternalChildren) child.Measure(new(width, double.PositiveInfinity));
             return new(width, InternalChildren[0].DesiredSize.Height + Gap + InternalChildren[1].DesiredSize.Height);
         }
-        double left = (width - Gap) * .6, right = width - Gap - left;
+        double left = (width - Gap) * DiagramFraction, right = width - Gap - left;
         InternalChildren[0].Measure(new(left, double.PositiveInfinity)); InternalChildren[1].Measure(new(right, double.PositiveInfinity));
         return new(width, Math.Max(InternalChildren[0].DesiredSize.Height, InternalChildren[1].DesiredSize.Height));
     }
@@ -34,7 +35,7 @@ public sealed class AdaptiveOverviewPanel : Panel
         }
         else
         {
-            double left = (finalSize.Width - Gap) * .6;
+            double left = (finalSize.Width - Gap) * DiagramFraction;
             InternalChildren[0].Arrange(new(0, 0, left, InternalChildren[0].DesiredSize.Height));
             InternalChildren[1].Arrange(new(left + Gap, 0, finalSize.Width - Gap - left, InternalChildren[1].DesiredSize.Height));
         }

@@ -137,3 +137,18 @@ Both Release solutions built with zero warnings and errors. The test target rema
 The independent diagnostics suite passed 228/228 at both checkpoints. Each application run failed only the known DPAPI profile-context test. The pairing I/O error did not reproduce in these runs and remains unresolved. The new tests cover the selected-disk SMART and cached interpretation path with injected providers, stale and cross-session Hub grants, safe refresh and duplicate identity handling, and historical warning isolation in case summaries.
 
 No production window, real device operation, benchmark or live AI ran during completion verification. Physical acceptance remains pending.
+
+## D06.2 Diagram First review checkpoint
+
+The branch was created from `b8a740404d0a19712ae4659b07d0f2c4f0fef35a`. Both final Release builds succeeded with zero warnings and errors. The test target remained .NET 10 with session-scoped major runtime roll-forward.
+
+| Test group | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| Final application | 167/168 | 167/168 | 167/168 |
+| Final diagnostics in the main solution | 229/229 | 229/229 | 229/229 |
+| Earlier application | 166/168 | 167/168 | 167/168 |
+| Earlier diagnostics in the main solution | 229/229 | 229/229 | 229/229 |
+
+The independent diagnostics suite passed 229/229 in both full executions. The focused synthetic WPF run also passed. There are 397 unique tests. Every application run reproduced the known DPAPI profile-context failure. The first earlier run additionally failed cleanup of `SchemaFourPreservesKnowledgeAndOriginalCaseFromVersionThree` while deleting the synthetic SQLite database. The fixture now uses an unpooled connection, and the final runs passed its migration assertions and cleanup. The Hub pairing error did not reproduce. An initial build flagged an xUnit analyzer rule for an assertion, which was corrected before the successful Release builds.
+
+The rendered previews cover the four specified output sizes, the idle workspace and the selected disk. The fixture checks 100, 125 and 150 percent layout transforms, individual module selection, disk selection, and primary horizontal overflow. The selected-disk preview shows separate E: and F: usage. The 1280 × 720 layout can require vertical scrolling. Larger synthetic canvases retain the viewport constraints of the render host. No production application or real device diagnostics ran. Physical display, connected Workbench and hardware acceptance remain pending. See [previews and owner acceptance](DIAGRAM_FIRST.md).

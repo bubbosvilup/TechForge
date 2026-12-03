@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using TechForge.Core;
+using TechForge.Diagnostics.Center;
 
 namespace TechForge.Workbench;
 
@@ -20,7 +21,8 @@ public partial class MainWindow : Window
     private SessionInfo? session;
     private CaseInfo? current;
     private DiagnosticProposal? proposal;
-    private Guid? diskInventory;
+    private readonly ConnectedDiagram diagram = new();
+    private bool updatingDiagram;
     private DiagnosticInvestigation? investigation;
     private Guid? locallyGrantedInvestigation;
     private Guid? promptedReview;
@@ -38,6 +40,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = model;
+        DiagramWorkspace.DataContext = diagram;
+        diagram.PropertyChanged += async (_, e) =>
+        {
+            if (e.PropertyName == nameof(ConnectedDiagram.SelectedComponent) && !updatingDiagram &&
+                session is { Approved: true } && current is not null && !busy)
+                await RunAsync((hub, token) => hub.AdvertiseAsync(AdvertisedOperations(), token));
+        };
     }
 
     private async void Pair_Click(object sender, RoutedEventArgs e)
@@ -180,13 +189,9 @@ public partial class MainWindow : Window
             return;
         if (current?.Revision != updated.Revision)
         {
-            var inventory = DiagnosticCaseEvidence.Read(updated.Messages)
-                .LastOrDefault(x => x.SessionId == session!.Id && x.Operation == "storage");
-            if (diskInventory != inventory?.ExecutionId)
-            {
-                diskInventory = inventory?.ExecutionId;
-                DiagnosticDisk.ItemsSource = inventory?.Disks;
-            }
+            updatingDiagram = true;
+            try { diagram.Load(updated.Messages, session!.Id); }
+            finally { updatingDiagram = false; }
             model.Transcript.Clear();
             var summaries = DiagnosticCaseEvidence.Summaries(updated.Messages);
             foreach (var message in updated.Messages.OrderBy(x => x.Sequence))
@@ -195,7 +200,6 @@ public partial class MainWindow : Window
             model.Images.Clear();
             foreach (var attachment in updated.Attachments)
                 model.Images.Add(previous.TryGetValue(attachment.Id, out var existing) ? existing : new ImageEntry(attachment));
-            History.ScrollToEnd();
         }
         current = updated;
         model.CaseTitle = $"{updated.Reference} {updated.Title}".Trim();
@@ -205,8 +209,7 @@ public partial class MainWindow : Window
     private void DisconnectView()
     {
         current = null;
-        diskInventory = null;
-        DiagnosticDisk.ItemsSource = null;
+        diagram.Load([], null);
         diagnostic?.Cancel();
         model.Streaming = "";
         locallyGrantedInvestigation = null;
@@ -452,7 +455,8 @@ public partial class MainWindow : Window
     }
 
     private DiagnosticComponentReference? SelectedDisk() =>
-        diskInventory is { } snapshot && DiagnosticDisk.SelectedItem is DiagnosticDiskEvidence disk ? new(snapshot, disk.Id) : null;
+        diagram.StorageSnapshot is { } snapshot && diagram.SelectedComponent is { IsStorage: true } disk &&
+            Guid.TryParse(disk.Id, out var diskId) ? new(snapshot, diskId) : null;
 
     private DiagnosticSelection[] AdvertisedOperations() => DiagnosticRegistry.Available
         .Select(x => new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty))
@@ -460,21 +464,21 @@ public partial class MainWindow : Window
             new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty, component)) : [])
         .ToArray();
 
-    private async void DiagnosticDisk_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (session is { Approved: true } && current is not null && !busy)
-            await RunAsync((hub, token) => hub.AdvertiseAsync(AdvertisedOperations(), token));
-    }
+    private async void AnalyzeDiagram_Click(object sender, RoutedEventArgs e) =>
+        await ExecuteDiagnostics(null, explicitOperations: [new("system", 1, DiagnosticRunner.Empty), new("storage", 1, DiagnosticRunner.Empty)]);
+
+    private async void MonitorDiagram_Click(object sender, RoutedEventArgs e) =>
+        await ExecuteDiagnostics(null, explicitOperations: [new("temperature", 1, DiagnosticRunner.Empty)]);
 
     private async void SelectedStorage_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedDisk() is { } component && sender is Button { Tag: string operation })
-            await ExecuteDiagnostics(null, explicitOperation: new(operation, 1, DiagnosticRunner.Empty, component));
+            await ExecuteDiagnostics(null, explicitOperations: [new(operation, 1, DiagnosticRunner.Empty, component)]);
         else
             model.Status = "Enumera lo storage e seleziona un disco.";
     }
 
-    private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection? explicitOperation = null) => RunAsync(async (hub, token) =>
+    private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection[]? explicitOperations = null) => RunAsync(async (hub, token) =>
     {
         if (session is not { Approved: true, CaseId: { } caseId } approved || current?.Id != caseId)
             return;
@@ -484,7 +488,7 @@ public partial class MainWindow : Window
                 new WindowsDiagnostics(new WmiDiagnosticSource())));
             runnerSession = approved.Id;
         }
-        var operations = explicitOperation is not null ? [explicitOperation] : proposed?.Operations ??
+        var operations = explicitOperations ?? proposed?.Operations ??
             model.Capabilities.Where(x => x.Selected).Select(x =>
                 new DiagnosticSelection(x.Capability.Id, x.Capability.Version, DiagnosticRunner.Empty)).ToArray();
         var state = investigation is { } view && view.SessionId == approved.Id &&
@@ -510,8 +514,8 @@ public partial class MainWindow : Window
         }
         var requiresReview = !automatic || selected.Any(x => x.SideEffects == "BoundedMonitoring" || x.RequiresComponent);
         var scope = string.Join("\n", selected.Select(x => $"• {x.Description} ({x.Id} v{x.Version}, limite {x.TimeoutSeconds} s)"));
-        if (selected.Any(x => x.RequiresComponent) && DiagnosticDisk.SelectedItem is DiagnosticDiskEvidence disk)
-            scope += $"\nDisco: {disk.Model} ({disk.Id:D})";
+        if (selected.Any(x => x.RequiresComponent) && diagram.SelectedComponent is { } disk)
+            scope += $"\nDisco: {disk.Model}";
         if (requiresReview && MessageBox.Show(this, $"Caso {model.CaseTitle}\n\nOperazioni locali con i diritti correnti. I risultati saranno inviati a Hub.\n\n{scope}",
             "Approvazione diagnostica", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
             return;
@@ -540,7 +544,11 @@ public partial class MainWindow : Window
                     else
                         await hub.VerifyInvestigationPermitAsync(permit.Id, token);
                 }
-                var result = await runner!.RunAsync(permit, caseId, approved.Id, true, cancel.Token);
+                var activeComponent = permit.Operation.Component is not null ? diagram.SelectedComponent : null;
+                if (activeComponent is not null) activeComponent.IsRunning = true;
+                DiagnosticSubmission result;
+                try { result = await runner!.RunAsync(permit, caseId, approved.Id, true, cancel.Token); }
+                finally { if (activeComponent is not null) activeComponent.IsRunning = false; }
                 token.ThrowIfCancellationRequested();
                 pendingResults.Add((permit, result));
             }
@@ -687,6 +695,7 @@ public partial class MainWindow : Window
         client = null;
         session = null;
         current = null;
+        diagram.Load([], null);
         pendingMessage = null;
         pendingScreenshot = null;
         pendingResults.Clear();

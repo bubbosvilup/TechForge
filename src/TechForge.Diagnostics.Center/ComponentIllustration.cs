@@ -19,6 +19,12 @@ public sealed class ComponentIllustration : FrameworkElement
         var gold = Brush("#B49F6B");
         switch (Kind)
         {
+            case "RamModule":
+                dc.DrawRoundedRectangle(Brush("#285A46"), edge, new(13, 22, 214, 70), 8, 8);
+                for (int chip = 0; chip < 4; chip++)
+                    dc.DrawRectangle(Brush("#142A30"), muted, new(33 + chip * 47, 36, 34, 37));
+                dc.DrawRectangle(gold, null, new(27, 88, 186, 9));
+                break;
             case "Cpu":
                 for (int i = 0; i < 10; i++)
                 {
@@ -54,8 +60,25 @@ public sealed class ComponentIllustration : FrameworkElement
                     dc.DrawRectangle(Brush("#152C32"), muted, new(28, 27 + i * 22, 38, 14));
                     dc.DrawRectangle(Brush("#152C32"), muted, new(173, 27 + i * 22, 36, 14));
                 }
-                dc.DrawRectangle(gold, null, new(52, 99, 119, 11));
-                dc.DrawLine(new Pen(Brush("#A4B5AF"), 5), new(5, 6), new(5, 107)); break;
+                break;
+            case "Hdd":
+                dc.DrawRoundedRectangle(Brush("#243C46"), edge, new(45, 9, 150, 103), 7, 7);
+                dc.DrawEllipse(Brush("#466D71"), edge, new(112, 58), 39, 39);
+                dc.DrawEllipse(Brush("#B2C7C3"), null, new(112, 58), 7, 7);
+                dc.DrawLine(new Pen(gold, 4), new(170, 87), new(124, 61)); break;
+            case "Nvme":
+                dc.DrawRoundedRectangle(Brush("#285A46"), edge, new(16, 40, 207, 42), 4, 4);
+                for (int i = 0; i < 4; i++) dc.DrawRectangle(Brush("#142A30"), muted, new(34 + i * 41, 47, 28, 27));
+                dc.DrawEllipse(Brush("#172B2B"), edge, new(204, 61), 6, 6); break;
+            case "SataSsd":
+                dc.DrawRoundedRectangle(Brush("#273C4C"), edge, new(43, 16, 154, 90), 7, 7);
+                dc.DrawRectangle(Brush("#436573"), muted, new(63, 39, 114, 39));
+                dc.DrawLine(new Pen(gold, 4), new(66, 94), new(138, 94)); break;
+            case "PowerSupply":
+                dc.DrawRoundedRectangle(Brush("#263B47"), edge, new(49, 18, 142, 85), 7, 7);
+                dc.DrawLine(new Pen(gold, 6), new(115, 38), new(101, 63));
+                dc.DrawLine(new Pen(gold, 6), new(101, 63), new(135, 63));
+                dc.DrawLine(new Pen(gold, 6), new(135, 63), new(122, 85)); break;
             case "Storage":
                 dc.DrawRoundedRectangle(Brush("#243C46"), edge, new(45, 9, 150, 103), 7, 7);
                 dc.DrawRoundedRectangle(Brush("#314F57"), muted, new(64, 28, 112, 42), 3, 3);

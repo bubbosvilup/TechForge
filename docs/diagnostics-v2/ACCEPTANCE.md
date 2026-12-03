@@ -94,3 +94,7 @@ Iteration 1 was explicitly rejected after real owner inspection. Review the repl
 ## D06.1 checkpoint
 
 D06.1 acceptance uses mocked target providers and approved loopback HTTP. Physical acceptance remains pending. On an authorized test computer, enumerate disks, select one disk and review its separate Windows and SMART operations. Verify that changing selection or refreshing inventory makes old grants unusable, and that unsupported transports retain only Windows observations. Check cancellation, permission denial, case history and that provider proposals cannot change the selected disk.
+
+## D06.2
+
+For the D06.2 synthetic previews and the physical operator checklist, see [Diagram First](DIAGRAM_FIRST.md).

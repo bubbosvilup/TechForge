@@ -206,7 +206,11 @@ public sealed class HistoricalIntelligenceTests:IAsyncLifetime
     public async Task SchemaFourPreservesKnowledgeAndOriginalCaseFromVersionThree()
     {
         var item=await Fixture("Fixture A","SSD E826");
-        using(var sql=new SqliteConnection($"Data Source={Path.Combine(root,"techforge.db")}"))
+        using(var sql=new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "techforge.db"),
+            Pooling = false
+        }.ToString()))
         {
             sql.Open();
             using var command=sql.CreateCommand();

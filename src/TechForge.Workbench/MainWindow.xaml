@@ -1,6 +1,7 @@
 <Window x:Class="TechForge.Workbench.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:diagram="clr-namespace:TechForge.Diagnostics.Center"
         Title="TechForge Workbench" Width="880" Height="740" MinWidth="490" MinHeight="460">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
@@ -56,18 +57,37 @@
                         <Button Content="_Conferma operazioni selezionate" Click="Diagnostics_Click"/>
                         <Button Content="Reinvia risultati in attesa" Click="Resubmit_Click"/>
                     </WrapPanel>
-                    <ComboBox x:Name="DiagnosticDisk" DisplayMemberPath="Model" SelectionChanged="DiagnosticDisk_SelectionChanged"
-                              AutomationProperties.Name="Disco da diagnosticare" />
-                    <WrapPanel>
-                        <Button Content="Ispeziona disco" Tag="storage.inspect" Click="SelectedStorage_Click"/>
-                        <Button Content="Leggi SMART/NVMe" Tag="storage.smart.read" Click="SelectedStorage_Click"/>
-                        <Button Content="Interpreta evidenza" Tag="storage.health.analyze" Click="SelectedStorage_Click"/>
-                    </WrapPanel>
                 </StackPanel>
             </Expander>
         </StackPanel>
-        <ScrollViewer x:Name="History" VerticalScrollBarVisibility="Auto" Focusable="True">
+        <ScrollViewer x:Name="History" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True">
             <StackPanel>
+                <StackPanel Visibility="{Binding HasSession, Converter={StaticResource BooleanToVisibility}}">
+                    <WrapPanel Margin="0,6,0,10">
+                        <Button Content="_Analizza" Click="AnalyzeDiagram_Click" IsEnabled="{Binding CanWrite}" Padding="18,8"/>
+                        <Button Content="Monitora temperature" Click="MonitorDiagram_Click" IsEnabled="{Binding CanWrite}"/>
+                    </WrapPanel>
+                    <diagram:AdaptiveOverviewPanel x:Name="DiagramWorkspace" Margin="0,0,0,20" Visibility="{Binding HasComponents, Converter={StaticResource BooleanToVisibility}}">
+                        <diagram:ComponentTopology/>
+                        <StackPanel DataContext="{Binding SelectedComponent}" Background="#192833">
+                            <TextBlock Text="{Binding Title}" Foreground="#8CDEC6" FontSize="16" Margin="14,12,14,0"/>
+                            <TextBlock Text="{Binding Model}" FontSize="25" TextWrapping="Wrap" Margin="14,4"/>
+                            <TextBlock Text="{Binding HealthText}" Foreground="{Binding StateColor}" Margin="14,0"/>
+                            <TextBlock Text="{Binding ExecutionText}" Foreground="#84CBFF" Margin="14,0"/>
+                            <TextBlock Text="{Binding Summary}" Margin="14,5" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding SelectedModule.Model}" Margin="14,4" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding SelectedModule.Summary}" Margin="14,4" TextWrapping="Wrap"/>
+                            <ItemsControl ItemsSource="{Binding Measurements}" Margin="14,0"><ItemsControl.ItemTemplate><DataTemplate><TextBlock TextWrapping="Wrap"><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Value, Mode=OneWay}"/></TextBlock></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                            <StackPanel Visibility="{Binding IsStorage, Converter={StaticResource BooleanToVisibility}}" Margin="14,6">
+                                <TextBlock Text="{Binding CapacityText}" FontSize="20"/>
+                                <ItemsControl ItemsSource="{Binding Volumes}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,5"><TextBlock Text="{Binding Label}" TextWrapping="Wrap"/><TextBlock Text="{Binding Usage}" TextWrapping="Wrap"/><ProgressBar Height="5" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}" Visibility="{Binding UsageKnown, Converter={StaticResource BooleanToVisibility}}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                                <WrapPanel><Button Content="Ispeziona disco" Tag="storage.inspect" Click="SelectedStorage_Click"/><Button Content="Leggi SMART/NVMe" Tag="storage.smart.read" Click="SelectedStorage_Click"/><Button Content="Interpreta evidenza" Tag="storage.health.analyze" Click="SelectedStorage_Click"/></WrapPanel>
+                                <ItemsControl ItemsSource="{Binding Findings}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#F6BD69"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Scope}" Foreground="#B5C9CD" TextWrapping="Wrap" Margin="14,6"/>
+                        </StackPanel>
+                    </diagram:AdaptiveOverviewPanel>
+                </StackPanel>
                 <ItemsControl ItemsSource="{Binding Transcript}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>

@@ -12,7 +12,8 @@ namespace TechForge.Diagnostics.Tests;
 
 public sealed class VisualAcceptanceTests
 {
-    private static readonly string PreviewRoot = Path.Combine(Path.GetTempPath(), "TechForge-UX-synthetic-previews", Guid.NewGuid().ToString("N"));
+    private static readonly string PreviewRoot = Environment.GetEnvironmentVariable("TECHFORGE_SYNTHETIC_PREVIEWS") ??
+        Path.Combine(Path.GetTempPath(), "TechForge-UX-synthetic-previews", Guid.NewGuid().ToString("N"));
     [Fact] public async Task SyntheticWpfViewsRenderAtPracticalSizesAndScalingWithoutPrimaryHorizontalScroll()
     {
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -34,7 +35,7 @@ public sealed class VisualAcceptanceTests
                     });
                     PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
                     var bindings = new BindingErrorListener(); PresentationTraceSources.DataBindingSource.Listeners.Add(bindings);
-                    var discovery = new DesignStorageDiscovery();
+                    var discovery = new DesignStorageDiscovery(multiVolume: true);
                     var workspace = new StorageWorkspace(discovery, new FixtureReliability(), new FixtureProtocol(StorageProtocol.Nvme));
                     var storageEngine = new DiagnosticEngine(new(StorageTool.Create(workspace)), new TestEnvironment());
                     var interaction = new FixtureInteraction { Approve = true };
@@ -52,14 +53,31 @@ public sealed class VisualAcceptanceTests
                     await vm.InventoryCommand.ExecuteAsync(null); Assert.Equal(7, vm.Components.Count); Assert.Equal(4, vm.Components.Single(c => c.Category == "Memory").Modules.Count);
                     await vm.SnapshotCommand.ExecuteAsync(null);
                     await dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                    var memoryButton = Descendants<Button>(window).Single(b => b.DataContext is ComponentPresentation c && c.Category == "Memory" && b.Style == ((ComponentTopology)Descendants<ComponentTopology>(window).Single()).Resources["SchematicButton"]);
+                    var schematic = Descendants<ComponentTopology>(window).Single();
+                    var memoryButton = Descendants<Button>(schematic).Single(b => b.DataContext is ComponentPresentation { HasModules: true });
                     memoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Assert.Equal("Memory", vm.SelectedComponent?.Category); Assert.Equal(4, vm.SelectedComponent!.Modules.Count);
+                    var module = vm.SelectedComponent.Modules[2];
+                    var moduleButton = Descendants<Button>(schematic).Single(b => ReferenceEquals(b.DataContext, module));
+                    moduleButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Same(module, vm.SelectedComponent.SelectedModule);
+                    await storage.EnumerateCommand.ExecuteAsync(null);
+                    await dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    Assert.All(vm.Components.Where(component => component.IsStorage), disk =>
+                        Assert.Single(Descendants<Button>(schematic), button => ReferenceEquals(button.DataContext, disk)));
                     vm.SelectedComponent = vm.Components.Single(c => c.Category == "Cpu");
                     foreach (var size in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
                     {
                         await SaveAtSize(window, wrapper, "overview-" + size.Item1 + "x" + size.Item2, size.Item1, size.Item2);
                     }
+                    var selectedDisk = vm.Components.First(component => component.IsStorage);
+                    Assert.Equal("E: F:", selectedDisk.VolumeLetters);
+                    Assert.Equal(2, selectedDisk.Volumes.Count);
+                    Descendants<Button>(schematic).Single(button => ReferenceEquals(button.DataContext, selectedDisk))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Equal(selectedDisk.Id, storage.SelectedDisk?.Id);
+                    await SaveAtSize(window, wrapper, "disk-context-1920x1080", 1920, 1080);
+                    vm.SelectedComponent = vm.Components.Single(c => c.Category == "Cpu");
                     window.Width = 1440; window.Height = 960;
                     await Save(window, "overview");
                     foreach (var category in new[] { "Cpu", "Memory", "Gpu", "Motherboard" })
@@ -113,7 +131,7 @@ public sealed class VisualAcceptanceTests
         if (!panel.IsStacked)
         {
             var left = (FrameworkElement)VisualTreeHelper.GetChild(panel, 0); var right = (FrameworkElement)VisualTreeHelper.GetChild(panel, 1);
-            Assert.InRange(left.ActualWidth / (left.ActualWidth + right.ActualWidth), .599, .601);
+            Assert.InRange(left.ActualWidth / (left.ActualWidth + right.ActualWidth), .679, .681);
             Assert.InRange(left.TranslatePoint(new Point(), panel).X, -.1, .1);
             Assert.True(right.TranslatePoint(new Point(), panel).X >= left.ActualWidth);
         }
