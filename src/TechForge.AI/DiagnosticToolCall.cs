@@ -19,7 +19,7 @@ internal sealed class DiagnosticToolCall(IReadOnlyList<DiagnosticCapability> ava
             ["function"] = new JsonObject
             {
                 ["name"] = Name,
-                ["description"] = "Propone letture locali. L'esecuzione richiede approvazione sul dispositivo. " +
+                ["description"] = "Propone operazioni registrate locali. Proponi un comando Windows singolarmente. L'esecuzione richiede approvazione sul dispositivo. " +
                     string.Join(" | ", capabilities.Select(x => $"{x.Id} v{x.Version}: {x.Description}")),
                 ["parameters"] = new JsonObject
                 {
@@ -98,7 +98,8 @@ internal sealed class DiagnosticToolCall(IReadOnlyList<DiagnosticCapability> ava
                 throw Invalid();
             var selected = ids.EnumerateArray().Select(id =>
                 id.ValueKind == JsonValueKind.String ? available.SingleOrDefault(x => x.Id == id.GetString()) : null).ToArray();
-            if (selected.Any(x => x is null) || selected.Distinct().Count() != selected.Length)
+            if (selected.Any(x => x is null) || selected.Distinct().Count() != selected.Length ||
+                selected.Length > 1 && selected.Any(x => x?.Command is not null))
                 throw Invalid();
             return selected.Select(x => x!).ToArray();
         }

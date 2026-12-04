@@ -47,8 +47,10 @@ public sealed partial class HubServer
                 input.Operations.Length > DiagnosticRegistry.Available.Count)
                 throw new ArgumentException("Confermare le operazioni esatte sul dispositivo.");
             foreach (var operation in input.Operations)
-                if ((DiagnosticRegistry.Require(operation).SideEffects == "BoundedMonitoring" || operation.Component is not null) && !input.Approved)
+                if (DiagnosticRegistry.Require(operation).RequiresExactReview && !input.Approved)
                     throw new HubAccessException(403, "Confermare il monitoraggio sul dispositivo di riparazione.");
+            if (input.Operations.Length != 1 && input.Operations.Any(x => DiagnosticRegistry.Require(x).Command is not null))
+                throw new ArgumentException("Confermare il comando Windows singolarmente.");
             if (input.Operations.Select(x => x.Id).Distinct().Count() != input.Operations.Length)
                 throw new ArgumentException("Operazione duplicata.");
 
@@ -58,7 +60,7 @@ public sealed partial class HubServer
                 var item = await Case(device, caseId, context.RequestAborted);
                 if (item.IsArchived)
                     throw new HubAccessException(409, "Riaprire la conversazione archiviata.");
-                if (input.Operations.Any(x => x.Component is not null &&
+                if (input.Operations.Any(x => DiagnosticRegistry.Require(x).RequiresExactReview && x.Id != "temperature" &&
                     (!device.AdvertisedDiagnostics.Any(x.Matches) || !IsCurrentComponent(item, device.Id, x.Component))))
                     throw new HubAccessException(409, "Selezione del disco scaduta o modificata.");
                 var now = Now;
@@ -131,7 +133,7 @@ public sealed partial class HubServer
                     permit.CaseId != caseId || permit.SessionId != device.Id || permit.ExpiresAtUtc <= now ||
                     permit.InvestigationId is not null || permit.ClaimedAtUtc is not null ||
                     !IsCurrentComponent(item, device.Id, permit.Operation.Component) ||
-                    permit.Operation.Component is not null && !device.AdvertisedDiagnostics.Any(permit.Operation.Matches) ||
+                    (permit.Operation.Component is not null || DiagnosticRegistry.Require(permit.Operation).Command is not null) && !device.AdvertisedDiagnostics.Any(permit.Operation.Matches) ||
                     item.Messages.Any(message => message.Id == permitId) ||
                     !diagnosticPermits.TryUpdate(permitId, permit with { ClaimedAtUtc = now }, permit))
                     throw new HubAccessException(403, "Autorizzazione diagnostica non più disponibile.");
@@ -146,8 +148,8 @@ public sealed partial class HubServer
             RequireRepair(device, caseId);
             if (!diagnosticPermits.TryGetValue(input.PermitId, out var permit) ||
                 permit.CaseId != caseId || permit.SessionId != device.Id || permit.ExpiresAtUtc <= Now ||
-                (permit.Operation.Id == "temperature" || permit.Operation.Component is not null) && permit.InvestigationId is null &&
-                permit.ClaimedAtUtc is null && input.State != DiagnosticExecutionState.Cancelled)
+                DiagnosticRegistry.Require(permit.Operation).RequiresExactReview && permit.InvestigationId is null &&
+                permit.ClaimedAtUtc is null && (input.State != DiagnosticExecutionState.Cancelled || DiagnosticRegistry.Require(permit.Operation).Command is not null))
                 throw new HubAccessException(403, "Autorizzazione diagnostica scaduta o non associata alla sessione.");
             if (input.StartedAtUtc < permit.ApprovedAtUtc.AddMinutes(-2) ||
                 input.CompletedAtUtc > Now.AddMinutes(2))

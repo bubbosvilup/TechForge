@@ -4,7 +4,18 @@ using System.Text.Json.Serialization;
 
 namespace TechForge.Core;
 
-public sealed record DiagnosticCapability(string Id, string Description)
+public enum WindowsCommandInterpretation { Unknown, NoProtectedFileViolation, NoComponentStoreCorruption, RepairableComponentStore }
+
+public enum RegisteredWindowsCommand { DismCheckHealth, DismScanHealth, SfcVerifyOnly, DismRestoreHealth, SfcScanNow }
+
+public sealed record WindowsCommandDefinition(RegisteredWindowsCommand Kind, string Executable,
+    IReadOnlyList<string> Arguments, int TimeoutSeconds, bool Enabled)
+{
+    public string ExactCommand => Executable + " " + string.Join(" ", Arguments);
+    public string Risk => Enabled ? "Diagnostica attiva, può scrivere log di sistema" : "Riparazione Windows bloccata";
+}
+
+public sealed record DiagnosticCapability(string Id, string Description, WindowsCommandDefinition? Command = null)
 {
     [JsonIgnore] public DiagnosticComponentReference? SelectedComponent { get; init; }
     public bool RequiresComponent => Id is "storage.inspect" or "storage.smart.read" or "storage.health.analyze";
@@ -21,10 +32,11 @@ public sealed record DiagnosticCapability(string Id, string Description)
     public string OutputSchema => """
         {"type":"object","maxProperties":10,"additionalProperties":{"type":"array","maxItems":24,"items":{"type":"object","maxProperties":16,"additionalProperties":{"type":"string","maxLength":256}}}}
         """;
-    public string Privilege => "CurrentUser";
-    public string SideEffects => Id == "temperature" ? "BoundedMonitoring" : "ReadOnly";
-    public int TimeoutSeconds => Id is "system" or "storage" || RequiresComponent ? 30 : 15;
-    public bool AvailableOnSupportedPlatform => true;
+    public string Privilege => Command is null ? "CurrentUser" : "Administrator";
+    public string SideEffects => Command is { Enabled: false } ? "Repair" : Command is not null ? "ActiveDiagnostic" : Id == "temperature" ? "BoundedMonitoring" : "ReadOnly";
+    public int TimeoutSeconds => Command?.TimeoutSeconds ?? (Id is "system" or "storage" || RequiresComponent ? 30 : 15);
+    public bool AvailableOnSupportedPlatform => Command?.Enabled ?? true;
+    public bool RequiresExactReview => Command is not null || RequiresComponent || Id == "temperature";
     public int MaximumOutputBytes => 24000;
     public bool RequiresLocalApproval => true;
 }
@@ -33,7 +45,8 @@ public sealed record DiagnosticComponentReference(Guid InventoryExecutionId, Gui
 public sealed record DiagnosticSelection(string Id, int Version, JsonElement Parameters,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiagnosticComponentReference? Component = null)
 {
-    public bool Matches(DiagnosticSelection other) => Id == other.Id && Version == other.Version && Component == other.Component;
+    public bool Matches(DiagnosticSelection other) => Id == other.Id && Version == other.Version && Component == other.Component && Parameters.ValueKind == JsonValueKind.Object && other.Parameters.ValueKind == JsonValueKind.Object &&
+        !Parameters.EnumerateObject().Any() && !other.Parameters.EnumerateObject().Any();
 }
 public sealed record DiagnosticApproval(DiagnosticSelection[] Operations, bool Approved, Guid? ProposalRunId = null,
     Guid? InvestigationId = null, string? RepeatReason = null);
@@ -50,6 +63,18 @@ public sealed record DiagnosticSubmission(Guid PermitId, DateTimeOffset StartedA
 public static class DiagnosticRegistry
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public static IReadOnlyList<DiagnosticCapability> BlockedRepairs { get; } = Array.AsReadOnly<DiagnosticCapability>(
+    [
+        Command("windows.dism.restore", "Ripara archivio componenti", RegisteredWindowsCommand.DismRestoreHealth,
+            "dism.exe", 240, false, "/Online", "/Cleanup-Image", "/RestoreHealth"),
+        Command("windows.sfc.repair", "Ripara file protetti", RegisteredWindowsCommand.SfcScanNow,
+            "sfc.exe", 240, false, "/scannow")
+    ]);
+
+    private static DiagnosticCapability Command(string id, string label, RegisteredWindowsCommand kind,
+        string executable, int seconds, bool enabled, params string[] arguments) =>
+        new(id, label, new(kind, executable, Array.AsReadOnly(arguments), seconds, enabled));
+
     public static IReadOnlyList<DiagnosticCapability> Available { get; } = Array.AsReadOnly<DiagnosticCapability>(
     [
         new("system", "Sistema, CPU, memoria, scheda madre, BIOS e grafica"),
@@ -59,7 +84,13 @@ public static class DiagnosticRegistry
         new("events", "Metadati degli errori di sistema delle ultime 24 ore"),
         new("network", "Interfacce IP, indirizzi, gateway e DNS locali"),
         new("drivers", "Dispositivi Plug and Play con errori e relativi driver"),
-        new("temperature", "Temperature disponibili, profilo Standard, fino a 5 campioni in 5 secondi")
+        new("temperature", "Temperature disponibili, profilo Standard, fino a 5 campioni in 5 secondi"),
+        Command("windows.dism.check", "Controlla stato archivio componenti", RegisteredWindowsCommand.DismCheckHealth,
+            "dism.exe", 45, true, "/Online", "/Cleanup-Image", "/CheckHealth"),
+        Command("windows.dism.scan", "Esamina archivio componenti", RegisteredWindowsCommand.DismScanHealth,
+            "dism.exe", 240, true, "/Online", "/Cleanup-Image", "/ScanHealth"),
+        Command("windows.sfc.verify", "Verifica file Windows protetti", RegisteredWindowsCommand.SfcVerifyOnly,
+            "sfc.exe", 240, true, "/verifyonly")
     ]);
     public static IReadOnlyList<DiagnosticCapability> SelectedStorage { get; } = Array.AsReadOnly<DiagnosticCapability>(
     [
@@ -91,7 +122,9 @@ public static class DiagnosticRegistry
             throw new ArgumentException("Risultato diagnostico non valido o oltre i limiti.");
         var tables = result.Output.EnumerateObject().ToArray();
         if (tables.Length > 10 || tables.Select(t => t.Name).Distinct().Count() != tables.Length ||
-            (result.State == DiagnosticExecutionState.Completed) != (tables.Length > 0) ||
+            (result.State == DiagnosticExecutionState.Completed && tables.Length == 0) ||
+            (capability.Command is null && result.State != DiagnosticExecutionState.Completed && tables.Length > 0) ||
+            (capability.Command is not null && tables.Length > 0 && result.ExecutionPrivilege != DiagnosticPrivilege.Elevated) ||
             result.State == DiagnosticExecutionState.Completed && result.ExecutionPrivilege == DiagnosticPrivilege.Unknown)
             throw new ArgumentException("Tabelle diagnostiche non valide.");
         foreach (var table in tables)
@@ -109,6 +142,20 @@ public static class DiagnosticRegistry
                         f.Value.GetString()!.Length > 256))
                     throw new ArgumentException("Campi diagnostici non validi.");
             }
+        }
+        if (capability.Command is not null && tables.Length > 0)
+        {
+            if (tables.Length != 1 || tables[0].Name != "CommandSummary" || tables[0].Value.GetArrayLength() != 1)
+                throw new ArgumentException("Riepilogo comando non valido.");
+            var row = tables[0].Value[0];
+            string? Field(string name) => row.TryGetProperty(name, out var value) ? value.GetString() : null;
+            if (row.EnumerateObject().Count() != 4 ||
+                !Enum.GetNames<WindowsCommandInterpretation>().Contains(Field("Interpretation")) ||
+                Field("ExitCode") is not { } exit || exit != "" && !int.TryParse(exit, out _) ||
+                result.State == DiagnosticExecutionState.Completed && exit != "0" ||
+                (result.State != DiagnosticExecutionState.Completed || Field("Truncated") == "true") && Field("Interpretation") != "Unknown" ||
+                Field("Truncated") is not ("true" or "false") || Field("Termination") is not ("Confirmed" or "Unknown" or "NotRequested"))
+                throw new ArgumentException("Campi del riepilogo comando non validi.");
         }
         if (permit.Operation.Component is { } component && result.State == DiagnosticExecutionState.Completed &&
             (!result.Output.TryGetProperty("PhysicalDisks", out var disks) || disks.GetArrayLength() != 1 ||

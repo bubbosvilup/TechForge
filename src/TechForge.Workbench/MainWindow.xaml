@@ -55,7 +55,7 @@
                     </ScrollViewer>
                     <WrapPanel>
                         <Button Content="_Conferma operazioni selezionate" Click="Diagnostics_Click"/>
-                        <Button Content="Reinvia risultati in attesa" Click="Resubmit_Click"/>
+                        <Button Content="Reinvia risultati in attesa" Click="Resubmit_Click"/><Button Content="Comando personalizzato · solo revisione" Click="CustomCommand_Click"/>
                     </WrapPanel>
                 </StackPanel>
             </Expander>

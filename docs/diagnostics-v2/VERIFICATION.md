@@ -193,3 +193,20 @@ Both test commands used session-scoped DOTNET_ROLL_FORWARD=Major. The existing D
 Seven new focused tests cover deterministic expansion, stale identity, pause, cancellation, duplicate prevention, session interruption, unavailable and denied operations, critical findings, Center execution and exact Workbench permit routing. The existing synthetic WPF test also renders plan, running inventory, waiting consent, SMART, retained critical findings, pause, cancellation, unsupported coverage and the final log. [Twelve labelled previews](sequence-previews) include summaries at all four requested resolutions. The synthetic window can leave unused space at dimensions beyond the host display. Scrollable regions were checked for horizontal overflow.
 
 Verification used mocked providers and the existing synthetic application fixture. Workbench permit dispatch was tested through the shared collector and runner bridge. Real hardware, native process execution, production graphical launch, external AI, and physical Workbench acceptance were outside verification. [Physical acceptance procedure](DIAGNOSTIC_SEQUENCE_ENGINE.md#physical-acceptance)
+
+
+## M09 Controlled Command Execution Engine
+
+The starting worktree was clean. HEAD and the live origin ref for feature/diagnostic-sequence-engine resolved to 04f2eaa83fbdb6f5714a782553216de700a44b2f. M09 work is uncommitted on feature/command-execution-engine.
+
+| Check | Result |
+| --- | --- |
+| Main solution, Release | Build succeeded, zero warnings and errors |
+| Diagnostics solution, Release | Build succeeded, zero warnings and errors |
+| Independent diagnostics tests | 247 of 247 passed |
+| Main solution tests | 247 of 247 diagnostics and 168 of 169 application tests passed |
+| Unique total | 415 of 416 passed |
+
+Both test runs used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced due to the Windows profile context. The intermittent Hub pairing I/O failure did not reproduce. The new tests exercise a fake process, typed argument rejection, privilege, case/session binding, claim and replay, bounded stdout and stderr, interpretation, timeout, cancellation, optional sequence composition, reviewed summary validation, and deduplicated persistence over isolated loopback. Existing simulated AI and outgoing-review tests remain in the full suite. Production process startup was not invoked.
+
+The [eight synthetic previews](command-previews) show a registry-derived catalogue and approval/evidence examples at the four requested sizes, and the actual command-result controls using synthetic streaming, success, failure and cancellation states. They do not establish native execution, whole-Workbench visual acceptance or behavior on physical Windows targets. See the [physical acceptance procedure](../COMMAND_EXECUTION_ENGINE.md#physical-acceptance).

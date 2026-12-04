@@ -1,6 +1,6 @@
 namespace TechForge.Diagnostics;
 
-public enum SequenceOperation { Inventory, StorageInventory, Inspect, Smart, Interpret, Temperature }
+public enum SequenceOperation { Inventory, StorageInventory, Inspect, Smart, Interpret, Temperature, WindowsIntegrity }
 public enum SequenceState { Planned, Waiting, Running, Pausing, Paused, Completed, Incomplete, Skipped, Unavailable, Failed, Cancelled, Interrupted, SafetyStopped }
 public sealed record SequenceContext(Guid Target, Guid? Case, Guid? Session, DateTimeOffset? Expires = null);
 public sealed record SequenceDisk(Guid Snapshot, string Id, string Label, bool Direct, bool Critical);
@@ -43,7 +43,7 @@ public sealed class DiagnosticSequence
 
     public async Task RunAsync(SequenceContext context, Func<bool> valid,
         Func<SequenceDisk, bool> currentDisk, Func<IReadOnlyList<SequenceDisk>> disks,
-        Func<SequenceStep, CancellationToken, Task<SequenceOutcome>> execute)
+        Func<SequenceStep, CancellationToken, Task<SequenceOutcome>> execute, bool includeWindowsIntegrity = false)
     {
         if (Busy || !valid()) return;
         var budget = TimeSpan.FromMinutes(10);
@@ -57,7 +57,7 @@ public sealed class DiagnosticSequence
         Context = context;
         _entries.Clear();
         var plan = Preview.ToList();
-        Total = plan.Count + 1;
+        Total = plan.Count + (includeWindowsIntegrity ? 2 : 1);
         var critical = new HashSet<SequenceDisk>();
         var inspected = new HashSet<SequenceDisk>();
         try
@@ -100,6 +100,7 @@ public sealed class DiagnosticSequence
                 {
                     if (outcome.State is SequenceState.Completed or SequenceState.Incomplete) plan.AddRange(PlanDisks(disks()));
                     plan.Add(new(SequenceOperation.Temperature, "Temperature Standard"));
+                    if (includeWindowsIntegrity) plan.Add(new(SequenceOperation.WindowsIntegrity, "Stato archivio componenti Windows"));
                     Total = plan.Count;
                 }
                 Changed?.Invoke();

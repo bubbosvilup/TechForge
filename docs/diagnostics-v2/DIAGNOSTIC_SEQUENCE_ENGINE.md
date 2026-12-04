@@ -40,3 +40,6 @@ On a separately authorized target, preview and start the sequence, select anothe
 A later Command Execution Engine can supply a typed, registered operation with declared risk, bounds, exact approval, and verification. Workflow definitions can add preconditions and postconditions, typed branching, idempotency, operator decisions, durable checkpoints and reboot eligibility as their execution contracts mature. New-PC preparation and notebook optimization should use explicit before/after verification. This checkpoint provides only an in-process read-oriented sequence and does not implement M09 or reboot recovery.
 
 See [synthetic previews](sequence-previews) and the [D06.4 verification record](VERIFICATION.md#d064-diagnostic-sequence-engine).
+
+
+M09 adds an optional, individually reviewed Workbench CheckHealth step. It uses the same repair permit as manual and AI-proposed dispatch. No repair operation enters the plan. [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md)

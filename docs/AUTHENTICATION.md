@@ -1,4 +1,4 @@
-﻿# Official ChatGPT subscription integration - findings 2026-11-30
+# Official ChatGPT subscription integration - findings 2026-11-30
 
 ## Decision and eligibility
 
@@ -42,3 +42,6 @@ A dedicated request policy is necessary: the current subscription preview reject
 Add approved Continue with ChatGPT branding, active-plan indication, first-use explanation and Manage usage links; limit errors must lead to usage management. Never substitute API billing when subscription capacity runs out. [UI/UX requirements](https://developers.openai.com/siwc/ui-ux-guidelines).
 
 Remaining gates are therefore: owner distribution/eligibility decision or private-client confirmation; explicit approval to register; secure OAuth/account lifecycle implementation and tests; legitimate account consent/grant validation; and synthetic live acceptance of model catalog, streaming, vision and schema-memory behavior under the actual plan. All current application functionality remains usable with local storage and configured OpenRouter while these gates remain unresolved.
+
+
+M09 command authorization uses the existing repair-session permit and local elevated Workbench token. It is independent of AI provider authentication. [Command authorization](COMMAND_EXECUTION_ENGINE.md#execution-and-authorization)

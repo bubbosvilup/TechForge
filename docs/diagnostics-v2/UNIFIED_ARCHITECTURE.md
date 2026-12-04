@@ -43,3 +43,6 @@ D06.2 shares the WPF component topology and presentation across the standalone a
 
 
 D06.4 composes existing registry operations and repair permits in a shared deterministic coordinator. See [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md).
+
+
+M09 adds three versioned Windows diagnostic commands to the existing repair registry and permit path. Native dispatch is Workbench-only. [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md)

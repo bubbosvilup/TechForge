@@ -50,6 +50,7 @@ public sealed class VisualAcceptanceTests
                     DockPanel.SetDock(banner, Dock.Top); wrapper.Children.Add(banner); wrapper.Children.Add(content); window.Content = wrapper;
                     window.Show(); await dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     await Save(window, "empty");
+                    await SaveCommandPreviews(window);
                     var settings = new MonitoringSettingsWindow(vm); settings.Show(); settings.UpdateLayout(); settings.Close();
                     await vm.InventoryCommand.ExecuteAsync(null); Assert.Equal(7, vm.Components.Count); Assert.Equal(4, vm.Components.Single(c => c.Category == "Memory").Modules.Count);
                     await vm.SnapshotCommand.ExecuteAsync(null);
@@ -283,6 +284,62 @@ public sealed class VisualAcceptanceTests
         SensorReading Reading(ComponentPresentation component, double value) => new(Guid.NewGuid().ToString(),
             component.Id, component.Category, "Temperature", "Sensore " + component.Title, "°C", value,
             MeasurementAvailability.Available, now, "Fixture sintetica");
+    }
+
+    private static async Task SaveCommandPreviews(Window owner)
+    {
+        foreach (var (name, state, exit, interpretation, termination) in new[]
+        {
+            ("completed", TechForge.Core.DiagnosticExecutionState.Completed, (int?)0,
+                TechForge.Core.WindowsCommandInterpretation.NoComponentStoreCorruption, (bool?)null),
+            ("failed", TechForge.Core.DiagnosticExecutionState.Failed, (int?)5, TechForge.Core.WindowsCommandInterpretation.Unknown, null),
+            ("cancelled-unknown", TechForge.Core.DiagnosticExecutionState.Cancelled, null, TechForge.Core.WindowsCommandInterpretation.Unknown, false)
+        })
+        {
+            var review = new TechForge.Workbench.CommandOutputWindow("DATI SINTETICI · Rivedi comando Windows", null) { Owner = owner };
+            review.ShowOutput(false, "Scenario sintetico\r\nDISM /Online /Cleanup-Image /CheckHealth\r\nOutput dimostrativo");
+            review.ShowOutput(true, exit == 5 ? "Errore sintetico di esempio" : "");
+            review.Describe(new(state, exit, "", "", false, termination, interpretation));
+            review.Show();
+            await Save(review, "command-" + name);
+            review.Close();
+        }
+        var running = new TechForge.Workbench.CommandOutputWindow("DATI SINTETICI · Diagnostica Windows", () => { }) { Owner = owner };
+        running.Show();
+        running.ShowOutput(false, "Output progressivo sintetico\r\nVerifica in corso…");
+        await Save(running, "command-streaming");
+        running.Finish();
+        running.Close();
+
+        var catalogue = new StackPanel { Width = 680, Margin = new(24), HorizontalAlignment = HorizontalAlignment.Center };
+        catalogue.Children.Add(new TextBlock { Text = "DATI SINTETICI · Operazioni Windows",
+            FontSize = 25, Foreground = Brushes.WhiteSmoke, Margin = new(0, 0, 0, 14) });
+        foreach (var capability in TechForge.Core.DiagnosticRegistry.Available.Where(x => x.Command is not null))
+            catalogue.Children.Add(new TextBlock { Text = capability.Description + "\n" + capability.Command!.ExactCommand,
+                Foreground = Brushes.LightGray, Margin = new(0, 5, 0, 10) });
+        catalogue.Children.Add(new TextBlock { Text = "Prerequisito: Workbench Windows x64 già avviato come amministratore.\n\n" +
+            "Revisione proposta AI · Caso sintetico\n" +
+            "Destinazione: questo Workbench · Directory di sistema Windows\n" +
+            "DISM /Online /Cleanup-Image /CheckHealth\n" +
+            "Può scrivere log · 45 s · Solo riepilogo dopo revisione.\n\n" +
+            "Evidenza nel caso · osservazione non verificata\nCodice 0 · esito diagnostico sconosciuto.",
+            Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new(0, 10, 0, 0) });
+        foreach (var (width, height) in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
+        {
+            var surface = new Border { Background = new SolidColorBrush(Color.FromRgb(22, 32, 42)), Child = catalogue };
+            surface.Measure(new Size(width, height));
+            surface.Arrange(new Rect(0, 0, width, height));
+            surface.UpdateLayout();
+            Assert.True(catalogue.ActualHeight <= height);
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(surface);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            Directory.CreateDirectory(PreviewRoot);
+            using var file = File.Create(Path.Combine(PreviewRoot, $"command-catalogue-{width}x{height}.png"));
+            encoder.Save(file);
+            surface.Child = null;
+        }
     }
 
     private static async Task SaveAtSize(Window window, FrameworkElement content, string name, int width, int height)

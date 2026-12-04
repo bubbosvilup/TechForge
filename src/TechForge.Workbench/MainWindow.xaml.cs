@@ -145,8 +145,7 @@ public partial class MainWindow : Window
                     throw new HubClientException(HttpStatusCode.Unauthorized, "Sessione scaduta.");
                 try
                 {
-                    await hub.AdvertiseAsync(DiagnosticRegistry.Available.Select(x =>
-                        new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty)).ToArray(), token);
+                    await hub.AdvertiseAsync(AdvertisedOperations(), token);
                     Refresh(await hub.CaseAsync(token));
                     model.Status = $"Connesso · scadenza {session.ExpiresAt.ToLocalTime():HH:mm}";
                     await foreach (var update in hub.WatchAsync(token))
@@ -481,6 +480,7 @@ public partial class MainWindow : Window
             Guid.TryParse(disk.Id, out var diskId) ? new(snapshot, diskId) : null;
 
     private DiagnosticSelection[] AdvertisedOperations(DiagnosticComponentReference? planned = null) => DiagnosticRegistry.Available
+        .Where(x => x.Command is null || CanRunWindowsCommands())
         .Select(x => new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty))
         .Concat((planned ?? SelectedDisk()) is { } component ? DiagnosticRegistry.SelectedStorage.Select(x =>
             new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty, component)) : [])
@@ -516,6 +516,11 @@ public partial class MainWindow : Window
         if (state?.Mode == InvestigationMode.Manual && proposed is not null)
             operations = operations.Take(1).ToArray();
         var selected = operations.Select(DiagnosticRegistry.Require).ToArray();
+        if (selected.Any(x => x.Command is not null) && (selected.Length != 1 || !CanRunWindowsCommands()))
+        {
+            model.Status = "Comando non disponibile: selezionare una sola operazione e verificare i privilegi locali.";
+            return;
+        }
         var plannedComponent = sequenceResult is null ? null : operations.Single().Component;
         var target = plannedComponent ?? SelectedDisk();
         if (operations.Any(x => x.Component is not null && (x.Component != target ||
@@ -536,16 +541,16 @@ public partial class MainWindow : Window
                 return;
             repeatReason = reason.Reason;
         }
-        var requiresReview = !automatic || selected.Any(x => x.SideEffects == "BoundedMonitoring" || x.RequiresComponent);
-        var scope = string.Join("\n", selected.Select(x => $"• {x.Description} ({x.Id} v{x.Version}, limite {x.TimeoutSeconds} s)"));
+        var requiresReview = !automatic || selected.Any(x => x.RequiresExactReview);
+        var scope = string.Join("\n", selected.Select(x => x.Command is { } definition ? DescribeCommand(definition, approved.Id) : $"• {x.Description} ({x.Id} v{x.Version}, limite {x.TimeoutSeconds} s)"));
         if (target is not null && diagram.Components.FirstOrDefault(c => c.Id == target.ComponentId.ToString("D")) is { } disk)
             scope += $"\nDisco: {disk.Model}";
         if (sequenceResult is not null) diagram.Sequence.Waiting();
-        if (requiresReview && MessageBox.Show(this, $"Caso {model.CaseTitle}\n\nOperazioni locali con i diritti correnti. I risultati saranno inviati a Hub.\n\n{scope}",
+        if (requiresReview && MessageBox.Show(this, $"Caso {model.CaseTitle}\n\nOperazioni locali con i diritti correnti. I risultati diagnostici saranno inviati a Hub. Per i comandi Windows il riepilogo richiede revisione separata.\n\n{scope}",
             "Approvazione diagnostica", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
             return;
 
-        if (selected.Any(x => x.RequiresComponent))
+        if (selected.Any(x => x.RequiresComponent || x.Command is not null))
             await hub.AdvertiseAsync(AdvertisedOperations(plannedComponent), token);
         if (thermalCancellation.IsCancellationRequested) return;
         if (sequenceResult is not null) diagram.Sequence.Executing();
@@ -583,11 +588,22 @@ public partial class MainWindow : Window
                 {
                     result = await runner!.RunAsync(permit, caseId, approved.Id, true, cancel.Token,
                         thermalProgress is null && sequenceResult is null ? null : (request, ct) => scopedCollector.CollectAsync(request, thermalProgress, ct),
-                        awaitBoundRelease: sequenceResult is not null);
+                        awaitBoundRelease: sequenceResult is not null,
+                        command: (capability, ct) => RunReviewedCommandAsync(capability, cancel, ct));
                 }
                 finally { if (activeComponent is not null) activeComponent.IsRunning = false; }
                 token.ThrowIfCancellationRequested();
-                pendingResults.Add((permit, result));
+                if (DiagnosticRegistry.Require(permit.Operation).Command is not null)
+                {
+                    bool reviewed = result.Output.EnumerateObject().Any() && ReviewCommandResult();
+                    lastCommandCapture = null;
+                    token.ThrowIfCancellationRequested();
+                    if (reviewed && session?.Id == approved.Id && current?.Id == caseId)
+                        pendingResults.Add((permit, result));
+                    else
+                        result = result with { Output = DiagnosticRunner.Empty };
+                }
+                else pendingResults.Add((permit, result));
                 sequenceSubmission = result;
             }
             try { await SendPending(hub, token); }

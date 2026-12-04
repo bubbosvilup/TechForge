@@ -106,3 +106,6 @@ Use the [physical acceptance procedure](THERMAL_MODE.md#physical-acceptance) onl
 
 
 D06.4 physical acceptance remains pending. Exercise exact component consent, retained findings, pause boundaries and target disconnection on an authorized lab target. [Sequence acceptance](DIAGNOSTIC_SEQUENCE_ENGINE.md#physical-acceptance)
+
+
+M09 physical acceptance remains pending. Use the separate authorized repair target procedure in [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md#physical-acceptance).

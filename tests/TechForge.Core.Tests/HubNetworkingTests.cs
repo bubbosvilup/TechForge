@@ -384,6 +384,50 @@ public sealed partial class HubNetworkingTests:IAsyncLifetime
         Assert.Equal(1, posts);
         Assert.DoesNotContain((await repository.GetAsync(first.Id))!.Messages, x => x.ContentType == MessageContentType.DiagnosticResult);
     }
+    [Fact]
+    public async Task CommandClaimsAreTargetBoundRevocableAndPersistOnlyReviewedSummary()
+    {
+        var (client, session) = await Pair(DeviceProfile.Repair, first.Id);
+        var (other, _) = await Pair(DeviceProfile.Repair, second.Id);
+        var path = $"/api/cases/{first.Id}/diagnostics";
+        var operation = new DiagnosticSelection("windows.dism.check", 1, JsonSerializer.SerializeToElement(new { }));
+        using var advertised = await client.PostAsJsonAsync(path + "/capabilities", new[] { operation });
+        advertised.EnsureSuccessStatusCode();
+        async Task<DiagnosticPermit> ApproveCommand()
+        {
+            using var approval = await client.PostAsJsonAsync(path + "/approve", new DiagnosticApproval([operation], true));
+            approval.EnsureSuccessStatusCode();
+            return Assert.Single((await approval.Content.ReadFromJsonAsync<DiagnosticPermit[]>())!);
+        }
+        var permit = await ApproveCommand();
+        var claimPath = path + $"/permits/{permit.Id}/claim";
+        var output = JsonSerializer.SerializeToElement(new
+        {
+            CommandSummary = new[] { new { ExitCode = "0", Interpretation = "Unknown", Truncated = "false", Termination = "NotRequested" } }
+        });
+        var result = new DiagnosticSubmission(permit.Id, permit.ApprovedAtUtc, permit.ApprovedAtUtc,
+            DiagnosticExecutionState.Completed, output, DiagnosticPrivilege.Elevated);
+        using var unclaimed = await client.PostAsJsonAsync(path + "/result", result);
+        Assert.Equal(HttpStatusCode.Forbidden, unclaimed.StatusCode);
+        using var wrongCase = await other.PostAsJsonAsync($"/api/cases/{second.Id}/diagnostics/permits/{permit.Id}/claim", new { });
+        Assert.Equal(HttpStatusCode.Forbidden, wrongCase.StatusCode);
+        using var claim = await client.PostAsJsonAsync(claimPath, new { });
+        Assert.Equal(HttpStatusCode.NoContent, claim.StatusCode);
+        using var replay = await client.PostAsJsonAsync(claimPath, new { });
+        Assert.Equal(HttpStatusCode.Forbidden, replay.StatusCode);
+        using var submitted = await client.PostAsJsonAsync(path + "/result", result);
+        submitted.EnsureSuccessStatusCode();
+        using var retry = await client.PostAsJsonAsync(path + "/result", result);
+        retry.EnsureSuccessStatusCode();
+        var saved = Assert.Single((await repository.GetAsync(first.Id))!.Messages, message => message.Id == permit.Id);
+        Assert.Contains("Unverified machine observation", saved.Content);
+        Assert.DoesNotContain("Stdout", saved.Content);
+        var revoked = await ApproveCommand();
+        sessions.Revoke(session);
+        using var denied = await client.PostAsJsonAsync(path + $"/permits/{revoked.Id}/claim", new { });
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+    }
+
     [Fact] public async Task WebCannotBypassConsentOrImageApprovalOrPricePolicy()
     {
         var(c,_)=await Pair();var message=await Message(c);var s=await configuration.LoadAsync();s.ExternalConsent=false;await configuration.SaveAsync(s);

@@ -19,7 +19,8 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
     private readonly Dictionary<Guid, DateTimeOffset> usedPermits = [];
 
     public async Task<DiagnosticSubmission> RunAsync(DiagnosticPermit permit, Guid caseId, Guid sessionId,
-        bool approved, CancellationToken cancellation, Func<DiagnosticPermit, CancellationToken, Task<JsonElement>>? boundedCollection = null, bool awaitBoundRelease = false)
+        bool approved, CancellationToken cancellation, Func<DiagnosticPermit, CancellationToken, Task<JsonElement>>? boundedCollection = null, bool awaitBoundRelease = false,
+        Func<DiagnosticCapability, CancellationToken, Task<(DiagnosticExecutionState State, JsonElement Output)>>? command = null)
     {
         var capability = DiagnosticRegistry.Require(permit.Operation);
         var started = DateTimeOffset.UtcNow;
@@ -41,6 +42,18 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
         {
             linked.Token.ThrowIfCancellationRequested();
             privilege = collector.GetExecutionPrivilege();
+            if (capability.Command is not null)
+            {
+                if (privilege != DiagnosticPrivilege.Elevated || command is null)
+                    return new(permit.Id, started, DateTimeOffset.UtcNow, DiagnosticExecutionState.Unavailable, Empty, privilege);
+                var remaining = permit.ExpiresAtUtc - DateTimeOffset.UtcNow;
+                if (remaining <= TimeSpan.Zero) throw new OperationCanceledException();
+                using var expiry = new CancellationTokenSource(remaining);
+                using var boundToken = CancellationTokenSource.CreateLinkedTokenSource(linked.Token, expiry.Token);
+                (state, output) = await command(capability, boundToken.Token);
+                DiagnosticRegistry.ValidateResult(permit, new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege));
+                return new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege);
+            }
             if (boundedCollection is not null && (capability.SideEffects == "BoundedMonitoring" || awaitBoundRelease))
             {
                 var remaining = permit.ExpiresAtUtc - DateTimeOffset.UtcNow;

@@ -70,3 +70,6 @@ On count/byte overflow, acquisition stops, marks Partial and emits valid JSON wi
 ## D06.1 checkpoint
 
 D06.1 Workbench aliases map system, storage and temperature to fixed shared registry inputs. Targeted requests use `storage.inspect`, `storage.smart.read` and `storage.health.analyze` with an empty wire parameter object and a separate inventory execution ID and disk handle. Workbench alone resolves the handle into the engine's `diskId` parameter. A completed result must identify the exact disk from the grant. See [the execution and authorization flow](UNIFIED_ARCHITECTURE.md).
+
+
+M09 uses the existing propose_workbench_diagnostics schema. A Windows command proposal contains one advertised ID and no caller arguments. Workbench applies the same exact local review as for a manual command. The only persisted output is a reviewed typed summary. [Registered commands](../REGISTERED_WINDOWS_COMMANDS.md)

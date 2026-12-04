@@ -10,3 +10,6 @@ Future command-backed operations should register the executable, validated argum
 
 
 The D06.4 coordinator is the in-process starting point for the read-oriented diagnostic portion of a future procedure. Durable checkpoints, rebound authorization, reboot recovery and idempotent mutation require separate contracts. [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md#future-integration)
+
+
+M09 supplies fixed registered Windows diagnostics and exact local review. Durable workflow recovery, mutation verification and reboot semantics remain separate. [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md)

@@ -176,3 +176,6 @@ D06.2 updates ComponentTopology, ComponentIllustration, ComponentPresentation, A
 - [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md) describes the scope and acceptance procedure.
 
 - [Sequence previews](sequence-previews) contains the twelve labelled D06.4 synthetic WPF captures.
+
+
+M09 adds WindowsCommandExecution.cs, CommandIntegration.cs and CommandOutputWindow.cs to Workbench, WindowsCommandTests.cs to the diagnostics tests, and an isolated Hub authorization test. See [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md) and [registered commands](../REGISTERED_WINDOWS_COMMANDS.md).

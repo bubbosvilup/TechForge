@@ -14,7 +14,7 @@ public partial class MainWindow
             current is not { IsArchived: false } || current.Id != caseId ||
             investigation is { Stage: not InvestigationStage.Ended }) return;
 
-        if (MessageBox.Show(this, "Piano: identifica hardware e dischi, poi verifica i contatori Windows e valuta SMART/NVMe per ciascun disco. Le operazioni richiedono permessi collegati al caso. Avviare?",
+        if (MessageBox.Show(this, "Piano: identifica hardware e dischi, poi verifica i contatori Windows e valuta SMART/NVMe per ciascun disco. Quando disponibile: controllo DISM senza riparazione. Le operazioni richiedono permessi collegati al caso. Avviare?",
             "Analizza componenti", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
 
@@ -28,7 +28,7 @@ public partial class MainWindow
                 ? diagram.Components.Where(c => c.IsStorage && diagram.DiskTransports.ContainsKey(c.Id))
                     .Select(c => new SequenceDisk(snapshot, c.Id, c.Model,
                         diagram.DiskTransports[c.Id] is "NVMe" or "SATA", c.Health == ComponentHealth.Critical)).ToArray()
-                : [], RunSequenceStepAsync);
+                : [], RunSequenceStepAsync, includeWindowsIntegrity: CanRunWindowsCommands());
     }
 
     private async Task<SequenceOutcome> RunSequenceStepAsync(SequenceStep step, CancellationToken token)
@@ -40,6 +40,7 @@ public partial class MainWindow
             SequenceOperation.Inspect => "storage.inspect",
             SequenceOperation.Smart => "storage.smart.read",
             SequenceOperation.Interpret => "storage.health.analyze",
+            SequenceOperation.WindowsIntegrity => "windows.dism.check",
             _ => "temperature"
         };
         var component = step.Disk is { } disk
@@ -70,6 +71,14 @@ public partial class MainWindow
              !temperatures.EnumerateArray().Any(row => row.TryGetProperty("ValidSamples", out var samples) &&
                 int.TryParse(samples.GetString(), out int count) && count > 0)))
             state = SequenceState.Unavailable;
+        if (step.Operation == SequenceOperation.WindowsIntegrity)
+        {
+            if (!result.Output.TryGetProperty("CommandSummary", out var command))
+                return new(state == SequenceState.Completed ? SequenceState.Incomplete : state, "Riepilogo comando non salvato.");
+            var interpretation = command[0].GetProperty("Interpretation").GetString();
+            return new(interpretation == "Unknown" && state == SequenceState.Completed ? SequenceState.Incomplete : state,
+                "Riepilogo comando Windows non verificato.", result.PermitId);
+        }
         var observed = component is not null ? diagram.Components.FirstOrDefault(c => c.Id == component.ComponentId.ToString("D")) : null;
         return new(state, observed?.Findings.LastOrDefault() ?? "Evidenza Workbench non verificata.", result.PermitId,
             observed?.Health == ComponentHealth.Critical);

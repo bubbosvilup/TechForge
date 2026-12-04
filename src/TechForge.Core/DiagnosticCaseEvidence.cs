@@ -67,12 +67,25 @@ public sealed record DiagnosticCaseEvidence(Guid SessionId, string Operation, st
                 .Select(row => new DiagnosticDiskEvidence(Guid.Parse(Field(row, "Id")!), Field(row, "Model") ?? ""));
             var state = Field(acquisition, "State") ?? root.GetProperty("state").GetString()!;
             var availability = Field(Rows("Smart").FirstOrDefault(), "Availability");
-            return new(session, operation, state, execution, disks.ToArray(), availability,
-                Rows("Findings").Select(row => Field(row, "Severity") + " · " + Field(row, "Explanation")).ToArray())
+            var command = Rows("CommandSummary").FirstOrDefault();
+            var findings = Rows("Findings").Select(row => Field(row, "Severity") + " · " + Field(row, "Explanation")).ToList();
+            var interpretation = Field(command, "Interpretation");
+            if (interpretation is not null)
+            {
+                string description = interpretation switch
+                {
+                    "NoProtectedFileViolation" => "Nessuna violazione riportata nei file protetti",
+                    "NoComponentStoreCorruption" => "Nessun danno riportato nell’archivio componenti",
+                    "RepairableComponentStore" => "Danno riparabile riportato · revisione richiesta",
+                    _ => "Esito diagnostico sconosciuto"
+                };
+                findings.Add(description + " · codice " + (Field(command, "ExitCode") is { Length: > 0 } exit ? exit : "N/D"));
+            }
+            return new(session, operation, state, execution, disks.ToArray(), availability, findings)
             {
                 Component = selection.TryGetProperty("component", out var component)
                     ? new(component.GetProperty("inventoryExecutionId").GetGuid(), component.GetProperty("componentId").GetGuid()) : null,
-                Incomplete = state != "Completed" || Field(acquisition, "TransportTruncated") == "true" ||
+                Incomplete = state != "Completed" || interpretation == "Unknown" || Field(command, "Truncated") == "true" || Field(acquisition, "TransportTruncated") == "true" ||
                     operation == "storage.smart.read" && availability != "Available"
             };
 

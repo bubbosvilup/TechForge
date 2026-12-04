@@ -35,7 +35,8 @@ internal sealed partial class CapabilityEntry(DiagnosticCapability capability) :
 {
     [ObservableProperty] private bool selected;
     public DiagnosticCapability Capability => capability;
-    public string Description => capability.Description;
+    public string Description => capability.Command is { } command
+        ? $"{capability.Description} · {command.ExactCommand} · amministratore" : capability.Description;
 }
 
 internal sealed partial class ImageEntry(AttachmentInfo attachment) : ObservableObject
