@@ -71,11 +71,12 @@ public sealed partial class BenchmarkViewModel(DiagnosticEngine engine, Benchmar
         Status = "Catalogo in memoria aggiornato. Per leggere Windows usare prima Storage → Enumera dischi.";
     }
     [RelayCommand(CanExecute = nameof(CanEdit))] private Task PlanAsync() => ExecuteAsync(false);
+    internal Func<bool>? SequenceBusy { get; set; }
     private bool CanStart() => !IsBusy && Volume is not null && workspace.IsBackendAvailable;
     [RelayCommand(CanExecute = nameof(CanStart))] private Task StartAsync() => ExecuteAsync(true);
     private async Task ExecuteAsync(bool run)
     {
-        if (IsBusy) return;
+        if (IsBusy || SequenceBusy?.Invoke() == true) return;
         try
         {
             var input = Input(Request()); string tool = "storage.benchmark." + (run ? "run" : "plan");

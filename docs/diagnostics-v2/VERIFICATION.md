@@ -174,3 +174,22 @@ Starting checkpoint was a1936e9757d26c74d074a2507bb03eefef2e0015. The local and 
 Both test commands used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced because the Windows user profile was unavailable to DPAPI in this context. The intermittent Hub pairing I/O failure did not reproduce. An intermediate build caught an invalid elapsed-time format escape, an inventory-local name collision, and an incompatible dependency from source-linked Workbench code. Each was corrected before the final clean builds. The synthetic review also uncovered clipped memory labels, which were corrected.
 
 The diagnostic suite includes two new cases for exact storage association and Workbench local progress, cancellation and session cleanup. The existing synthetic WPF fixture now checks explicit start, duplicate start suppression, unchanged component controls, missing values, stale readings, statistics, bounds, and stop. Labelled Center captures cover all four requested dimensions and include the selected GPU, selected storage, unavailable CPU, stale and stopped states, and a two-series chart. See [previews](thermal-previews) and [physical acceptance](THERMAL_MODE.md#physical-acceptance). Workbench acquisition was exercised through the test bridge with an injected backend. No production application launch, real hardware acquisition, or live inference was part of this verification.
+
+
+## D06.4 Diagnostic Sequence Engine
+
+The starting worktree was clean on feature/thermal-mode. HEAD and the live origin ref both resolved to 2bd274aaa4813374a7df607eb27a300bc2b4cd4a. D06.4 changes are left uncommitted on feature/diagnostic-sequence-engine.
+
+| Check | Result |
+| --- | --- |
+| Main solution, Release | Build succeeded, zero warnings and errors |
+| Diagnostics solution, Release | Build succeeded, zero warnings and errors |
+| Diagnostics test solution | 238 passed of 238 |
+| Main test solution | 238 diagnostics passed and 167 of 168 application tests passed |
+| Unique total | 405 passed of 406, one known failure |
+
+Both test commands used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced due to the Windows profile context. The intermittent Hub pairing I/O failure did not reproduce. An intermediate build caught a possible null session dereference in the summary-save path. The path now requires a currently approved session before submission.
+
+Seven new focused tests cover deterministic expansion, stale identity, pause, cancellation, duplicate prevention, session interruption, unavailable and denied operations, critical findings, Center execution and exact Workbench permit routing. The existing synthetic WPF test also renders plan, running inventory, waiting consent, SMART, retained critical findings, pause, cancellation, unsupported coverage and the final log. [Twelve labelled previews](sequence-previews) include summaries at all four requested resolutions. The synthetic window can leave unused space at dimensions beyond the host display. Scrollable regions were checked for horizontal overflow.
+
+Verification used mocked providers and the existing synthetic application fixture. Workbench permit dispatch was tested through the shared collector and runner bridge. Real hardware, native process execution, production graphical launch, external AI, and physical Workbench acceptance were outside verification. [Physical acceptance procedure](DIAGNOSTIC_SEQUENCE_ENGINE.md#physical-acceptance)

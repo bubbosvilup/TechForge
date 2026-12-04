@@ -83,10 +83,10 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
     [ObservableProperty] private string rawNvme = "Nessun log NVMe raccolto.";
     public bool IsIdle => !IsBusy;
     public string Scope => "Standard: metadati, associazioni e contatori riportati da Windows. SMART/NVMe: accesso diretto opzionale con conferma locale; può risvegliare il disco. USB/RAID/Storage Spaces non supportati per accesso diretto.";
-    private bool CanStart() => !IsBusy;
-    private bool CanInspect() => !IsBusy && SelectedDisk is not null;
+    private bool CanStart() => !IsBusy && SequenceBusy?.Invoke() != true;
+    private bool CanInspect() => CanStart() && SelectedDisk is not null;
     private bool CanReadSmart() => CanInspect() && SelectedDisk!.NativeQueryStatus != "Unsupported";
-    private bool CanAnalyze() => !IsBusy && _inspection is not null && SelectedDisk?.Id == _inspection.Disk.Id;
+    private bool CanAnalyze() => CanStart() && _inspection is not null && SelectedDisk?.Id == _inspection.Disk.Id;
     private bool CanExport() => !IsBusy && _lastResult is not null;
     partial void OnIsBusyChanged(bool value)
     {
@@ -111,12 +111,31 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
     }
     partial void OnSearchChanged(string value) => RefreshTables();
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private Task EnumerateAsync() => RunAsync(async token =>
+    private Task EnumerateAsync() => RunAsync(async token => { await EnumerateForSequenceAsync(token); });
+    internal Guid? SequenceSnapshot { get; private set; }
+    internal Func<bool>? SequenceBusy { get; set; }
+    internal bool CanRunDirect(StorageDisk disk) => disk.NativeQueryStatus != "Unsupported" &&
+        (disk.Protocol != StorageProtocol.Ata || _environment.EffectivePrivilege == PrivilegeCategory.Elevated);
+    internal void RefreshSequenceCommands() => OnIsBusyChanged(IsBusy);
+
+    internal Task<DiagnosticResult> ReadForSequenceAsync(string operation, string id, MonitoringApproval? approval,
+        CancellationToken token) => ApplyForSequenceAsync(operation, id, approval, token);
+
+    private async Task<DiagnosticResult> ApplyForSequenceAsync(string operation, string id, MonitoringApproval? approval, CancellationToken token)
     {
+        var result = await engine.ExecuteAsync(operation, DiagnosticJson.Element(new { diskId = id }), approval, cancellationToken: token);
+        Apply(result, preserveSelection: true);
+        return result;
+    }
+
+    internal async Task<DiagnosticResult> EnumerateForSequenceAsync(CancellationToken token)
+    {
+        SequenceSnapshot = null;
         var result = await engine.ExecuteAsync("storage.enumerate", DiagnosticJson.Element(new { }), cancellationToken: token);
         Apply(result);
         if (result.Storage is not null)
         {
+            SequenceSnapshot = result.ExecutionId;
             foreach (var report in _reports.Values.Where(report => report.Disk.ContinuityId is not null &&
                 report.OverallHealth is StorageHealth.Attention or StorageHealth.Critical))
                 _previousWarnings[report.Disk.ContinuityId!.Value] = report;
@@ -128,7 +147,8 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
             SelectedDisk = Disks.FirstOrDefault();
             if (SelectedDisk is null) Summary = "Nessun disco enumerabile dal provider Windows. Nessun altro trasporto tentato.";
         }
-    });
+        return result;
+    }
     [RelayCommand(CanExecute = nameof(CanInspect))]
     private Task AnalyzeDiskAsync()
     {
@@ -171,7 +191,7 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
     private Task AnalyzeAsync() => RunAsync(async token => Apply(await engine.ExecuteAsync("storage.health.analyze", DiagnosticJson.Element(new { diskId = SelectedDisk!.Id }), cancellationToken: token)));
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
-        if (IsBusy) return;
+        if (!CanStart()) return;
         IsBusy = true; Status = "Raccolta storage in corso…";
         using var cts = new CancellationTokenSource(); _active = cts;
         try { await action(cts.Token); }
@@ -186,7 +206,7 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
         try { if (_lastResult is not null) await interaction.ExportAsync(DiagnosticJson.Serialize(_lastResult, 1048576)); }
         catch (Exception ex) { Status = "Esportazione non riuscita: " + ex.GetType().Name; }
     }
-    private void Apply(DiagnosticResult result)
+    private void Apply(DiagnosticResult result, bool preserveSelection = false)
     {
         _lastResult = result;
         Status = result.State switch { CompletionState.Completed => "Raccolta completata", CompletionState.Cancelled => "Annullato", CompletionState.Partial => "Dati parziali", CompletionState.Rejected => "Richiesta rifiutata", CompletionState.TimedOut => "Tempo massimo raggiunto", _ => "Storage non disponibile" };
@@ -200,6 +220,12 @@ public sealed partial class StorageInspectorViewModel(DiagnosticEngine engine, I
             report = report with { OverallHealth = worst, Findings = combined };
         }
         _reports[report.Disk.Id] = report;
+        if (preserveSelection && SelectedDisk?.Id != report.Disk.Id)
+        {
+            if (DiskCards.FirstOrDefault(c => c.Evidence.Id == report.Disk.Id) is { } updated)
+                updated.UpdateEvidence(report.Disk);
+            return;
+        }
         _inspection = report; RefreshTables(); NotifyDetails();
         if (DiskCards.FirstOrDefault(c => c.Evidence.Id == report.Disk.Id) is { } card) { card.UpdateEvidence(report.Disk); card.State = HealthText; card.Temperature = "Temperatura: " + Temperature; }
         Findings.Clear(); foreach (var finding in report.Findings) Findings.Add(finding);

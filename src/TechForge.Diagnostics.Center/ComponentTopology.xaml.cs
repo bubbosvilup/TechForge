@@ -27,12 +27,12 @@ public partial class ComponentTopology : UserControl
     {
         if (_viewModel is not null) return;
         _viewModel = DataContext as IDiagramContext;
-        if (_viewModel is not null) { _viewModel.Components.CollectionChanged += OnComponentsChanged; _viewModel.PropertyChanged += OnSelectionChanged; _viewModel.Thermal.PropertyChanged += ThermalChanged; }
+        if (_viewModel is not null) { _viewModel.Components.CollectionChanged += OnComponentsChanged; _viewModel.PropertyChanged += OnSelectionChanged; _viewModel.Thermal.PropertyChanged += ThermalChanged; _viewModel.Sequence.Changed += RefreshSequence; }
         Rebuild();
     }
     private void Detach()
     {
-        if (_viewModel is not null) { _viewModel.Components.CollectionChanged -= OnComponentsChanged; _viewModel.PropertyChanged -= OnSelectionChanged; _viewModel.Thermal.PropertyChanged -= ThermalChanged; _viewModel.Thermal.Show(false); }
+        if (_viewModel is not null) { _viewModel.Components.CollectionChanged -= OnComponentsChanged; _viewModel.PropertyChanged -= OnSelectionChanged; _viewModel.Thermal.PropertyChanged -= ThermalChanged; _viewModel.Sequence.Changed -= RefreshSequence; _viewModel.Thermal.Show(false); }
         _viewModel = null; Legend.Children.Clear(); _legend.Clear();
     }
     private void OnComponentsChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -89,7 +89,7 @@ public partial class ComponentTopology : UserControl
             Place(new TextBlock { Text = "Il computer prende forma qui", FontSize = 30, Foreground = Brush("#E3EDE8"), FontWeight = FontWeights.SemiBold }, 67, 197);
             Place(new TextBlock { Text = "Rileva l’inventario per visualizzare i componenti.", FontSize = 22, Foreground = Brush("#A8C2B9") }, 67, 246);
         }
-        Highlight(); RefreshThermal();
+        Highlight(); RefreshThermal(); RefreshSequence();
     }
     private void AddNode(ComponentPresentation component, double x, double y, double width, double height, bool illustrated, ComponentPresentation? group = null)
     {
@@ -167,6 +167,55 @@ public partial class ComponentTopology : UserControl
         };
         _nodes.Add((button, component, group)); Place(button, x, y);
     }
+    private async void SequenceStart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel is { } viewModel) await viewModel.StartSequenceAsync();
+    }
+
+    private void SequencePause_Click(object sender, RoutedEventArgs e) => _viewModel?.Sequence.Pause();
+    private void SequenceResume_Click(object sender, RoutedEventArgs e) => _viewModel?.Sequence.Resume();
+    private void SequenceStop_Click(object sender, RoutedEventArgs e) => _viewModel?.Sequence.Stop();
+
+    private void RefreshSequence()
+    {
+        if (_viewModel is not { } context) return;
+        var sequence = context.Sequence;
+        SequenceStart.IsEnabled = !sequence.Busy && !context.Thermal.Busy;
+        SequencePause.IsEnabled = sequence.Busy && sequence.State is not (SequenceState.Paused or SequenceState.Pausing);
+        SequenceResume.IsEnabled = sequence.State == SequenceState.Paused;
+        SequenceStop.IsEnabled = sequence.Busy;
+        SequenceStatus.Text = sequence.ExecutionId == Guid.Empty ? "Identificazione → Storage → Temperature Standard" :
+            $"{SequenceLabel(sequence.State)} · {sequence.Entries.Count}/{sequence.Total} operazioni" +
+            (sequence.Current is { } current ? $" · {current.Label}{(current.Disk is { } disk ? " · " + disk.Label : "")}" : "");
+        var completed = sequence.Entries.Count(e => e.Outcome.State == SequenceState.Completed);
+        var detected = string.Join(", ", context.Components.Take(16).Select(c => c.Model));
+        SequenceEntries.Text = (sequence.Context is { } source
+            ? $"{SequenceLabel(sequence.State)} · Analisi {sequence.ExecutionId:D}\nDestinazione {source.Target:D}{(source.Case is { } caseId ? $" · Caso {caseId} · Sessione {source.Session}" : " · Centro Diagnostico")}\n" +
+                $"Componenti nel diagramma: {detected}\n{completed} completate · {sequence.Entries.Count - completed} con copertura incompleta, saltate o interrotte\n\n"
+            : "") + string.Join("\n", sequence.Entries.Select(e =>
+                $"{e.Started.ToLocalTime():HH:mm:ss}–{e.Finished.ToLocalTime():HH:mm:ss} · {e.Step.Label} · {e.Step.Disk?.Label} · " +
+                $"{SequenceLabel(e.Outcome.State)} · {e.Outcome.Reason} · {e.Outcome.Evidence}")) +
+            "\n\nFuori copertura: integrità RAM/VRAM, stabilità CPU/GPU, alimentatore, benchmark e riparazioni. Per approfondire, seleziona il componente e consulta le verifiche disponibili.";
+        Start.IsEnabled = !sequence.Busy && !context.Thermal.Busy && context.Thermal.Collect is not null;
+    }
+
+    internal static string SequenceLabel(SequenceState state) => state switch
+    {
+        SequenceState.Waiting => "In attesa di autorizzazione",
+        SequenceState.Running => "In corso",
+        SequenceState.Pausing => "Pausa dopo l’operazione corrente",
+        SequenceState.Paused => "In pausa",
+        SequenceState.Completed => "Completata",
+        SequenceState.Incomplete => "Completata con copertura incompleta",
+        SequenceState.Skipped => "Saltata",
+        SequenceState.Unavailable => "Non disponibile",
+        SequenceState.Failed => "Non riuscita",
+        SequenceState.Cancelled => "Annullata",
+        SequenceState.Interrupted => "Interrotta",
+        SequenceState.SafetyStopped => "Sospesa per sicurezza",
+        _ => "Pianificata"
+    };
+
     private void Overview_Click(object sender, RoutedEventArgs e) => _viewModel?.Thermal.Show(false);
     private void Temperatures_Click(object sender, RoutedEventArgs e) => _viewModel?.Thermal.Show(true);
     private void Stop_Click(object sender, RoutedEventArgs e) => _viewModel?.Thermal.Stop();
@@ -187,7 +236,8 @@ public partial class ComponentTopology : UserControl
         ThermalDetails.Visibility = ThermalStatus.Visibility = Start.Visibility = Stop.Visibility = Interval.Visibility = visibility;
         Overview.IsEnabled = mode.IsVisible;
         Temperatures.IsEnabled = !mode.IsVisible;
-        Start.IsEnabled = !mode.Busy && mode.Collect is not null;
+        Start.IsEnabled = !_viewModel.Sequence.Busy && !mode.Busy && mode.Collect is not null;
+        SequenceStart.IsEnabled = !_viewModel.Sequence.Busy && !mode.Busy;
         Stop.IsEnabled = mode.Running;
         Interval.IsEnabled = mode.CanChangeInterval && !mode.Busy;
         ThermalStatus.Text = mode.Summary + (mode.IsRemoteEvidence ? " · osservazioni Workbench non verificate" : "");

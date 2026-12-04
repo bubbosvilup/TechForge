@@ -200,6 +200,33 @@ public sealed class WorkbenchBridgeTests
             ComponentDiagnosticState.Project(component with { TargetId = Guid.NewGuid() }, ComponentExecutionState.Idle, [original]).Finding);
     }
 
+    [Fact]
+    public async Task SequenceDispatchUsesExactWorkbenchInventoryAndRejectsCrossCasePermits()
+    {
+        var (engine, _, _, reliability, protocol) = StorageFixture.Create();
+        var collector = new SharedDiagnosticCollector(engine, new RejectSupplementary());
+        var runner = new DiagnosticRunner(collector);
+        var inventory = Permit("storage");
+        var enumerated = await runner.RunAsync(inventory, inventory.CaseId, inventory.SessionId, true, default);
+        var snapshot = enumerated.Output.GetProperty("Acquisition")[0].GetProperty("ExecutionId").GetGuid();
+        var id = enumerated.Output.GetProperty("PhysicalDisks")[0].GetProperty("Id").GetGuid();
+        var inspect = new DiagnosticSelection("storage.inspect", 1, DiagnosticRunner.Empty, new(snapshot, id));
+        var wrong = inventory with { Id = Guid.NewGuid(), CaseId = Guid.NewGuid(), Operation = inspect };
+        Assert.Equal(DiagnosticExecutionState.Unavailable, (await runner.RunAsync(wrong, wrong.CaseId,
+            wrong.SessionId, true, default, collector.CollectAsync, awaitBoundRelease: true)).State);
+        var expired = inventory with { Id = Guid.NewGuid(), ExpiresAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1), Operation = inspect };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RunAsync(expired, expired.CaseId,
+            expired.SessionId, true, default, collector.CollectAsync, awaitBoundRelease: true));
+        Assert.Equal(0, reliability.Reads);
+        var permitted = inventory with { Id = Guid.NewGuid(), Operation = inspect };
+        var result = await runner.RunAsync(permitted, permitted.CaseId, permitted.SessionId, true, default,
+            collector.CollectAsync, awaitBoundRelease: true);
+        Assert.Equal(DiagnosticExecutionState.Completed, result.State);
+        Assert.Equal(permitted.Id, result.PermitId);
+        Assert.Equal(1, reliability.Reads);
+        Assert.Equal(0, protocol.Reads);
+    }
+
     private static DiagnosticPermit Permit(string capability) => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
         new(capability, 1, DiagnosticRunner.Empty), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(1));
 

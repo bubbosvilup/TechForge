@@ -42,6 +42,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = model;
         DiagramWorkspace.DataContext = diagram;
+        diagram.StartSequence = StartSequenceAsync;
+        diagram.Sequence.Changed += UpdateActions;
         diagram.Thermal.Collect = (_, progress, token) =>
         {
             if (session is not { Approved: true } approved || approved.ExpiresAt <= DateTimeOffset.UtcNow ||
@@ -221,6 +223,7 @@ public partial class MainWindow : Window
 
     private void DisconnectView()
     {
+        diagram.Sequence.Stop(interrupted: true);
         current = null;
         diagram.Load([], null);
         diagnostic?.Cancel();
@@ -233,7 +236,7 @@ public partial class MainWindow : Window
 
     private void UpdateActions()
     {
-        model.CanWrite = !busy && current is { IsArchived: false };
+        model.CanWrite = !busy && !diagram.Sequence.Busy && current is { IsArchived: false };
         model.CanApproveProposal = model.CanWrite && proposal is not null;
         model.CanStartInvestigation = model.CanWrite && (investigation is null || investigation.Stage == InvestigationStage.Ended);
         model.CanManageInvestigation = current is { IsArchived: false } && investigation is { Stage: not InvestigationStage.Ended };
@@ -243,9 +246,9 @@ public partial class MainWindow : Window
         model.CanCancelDiagnostics = diagnostic is not null;
     }
 
-    private async Task RunAsync(Func<HubClient, CancellationToken, Task> action)
+    private async Task RunAsync(Func<HubClient, CancellationToken, Task> action, bool sequence = false)
     {
-        if (busy || client is not { } hub || current is null || connection is not { } lifetime)
+        if (busy || diagram.Sequence.Busy && !sequence || client is not { } hub || current is null || connection is not { } lifetime)
             return;
         var token = lifetime.Token;
         busy = true;
@@ -255,6 +258,12 @@ public partial class MainWindow : Window
         {
             if (ReferenceEquals(hub, client))
                 model.Status = Describe(ex);
+            if (sequence)
+            {
+                if (ex is HubClientException { Status: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                    diagram.Sequence.Stop(interrupted: true);
+                throw;
+            }
         }
         finally
         {
@@ -471,15 +480,11 @@ public partial class MainWindow : Window
         diagram.StorageSnapshot is { } snapshot && diagram.SelectedComponent is { IsStorage: true } disk &&
             Guid.TryParse(disk.Id, out var diskId) ? new(snapshot, diskId) : null;
 
-    private DiagnosticSelection[] AdvertisedOperations() => DiagnosticRegistry.Available
+    private DiagnosticSelection[] AdvertisedOperations(DiagnosticComponentReference? planned = null) => DiagnosticRegistry.Available
         .Select(x => new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty))
-        .Concat(SelectedDisk() is { } component ? DiagnosticRegistry.SelectedStorage.Select(x =>
+        .Concat((planned ?? SelectedDisk()) is { } component ? DiagnosticRegistry.SelectedStorage.Select(x =>
             new DiagnosticSelection(x.Id, x.Version, DiagnosticRunner.Empty, component)) : [])
         .ToArray();
-
-    private async void AnalyzeDiagram_Click(object sender, RoutedEventArgs e) =>
-        await ExecuteDiagnostics(null, explicitOperations: [new("system", 1, DiagnosticRunner.Empty), new("storage", 1, DiagnosticRunner.Empty)]);
-
 
     private async void SelectedStorage_Click(object sender, RoutedEventArgs e)
     {
@@ -490,7 +495,8 @@ public partial class MainWindow : Window
     }
 
     private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection[]? explicitOperations = null,
-        IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null, CancellationToken thermalCancellation = default) => RunAsync(async (hub, token) =>
+        IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null, CancellationToken thermalCancellation = default,
+        Action<DiagnosticSubmission>? sequenceResult = null) => RunAsync(async (hub, token) =>
     {
         if (session is not { Approved: true, CaseId: { } caseId } approved || current is not { IsArchived: false } || current.Id != caseId)
             return;
@@ -506,10 +512,15 @@ public partial class MainWindow : Window
                 new DiagnosticSelection(x.Capability.Id, x.Capability.Version, DiagnosticRunner.Empty)).ToArray();
         var state = investigation is { } view && view.SessionId == approved.Id &&
             view.Stage is InvestigationStage.Ready or InvestigationStage.AwaitingOperations ? view : null;
+        if (sequenceResult is not null && state is not null) return;
         if (state?.Mode == InvestigationMode.Manual && proposed is not null)
             operations = operations.Take(1).ToArray();
         var selected = operations.Select(DiagnosticRegistry.Require).ToArray();
-        if (operations.Any(x => x.Component is not null && x.Component != SelectedDisk()))
+        var plannedComponent = sequenceResult is null ? null : operations.Single().Component;
+        var target = plannedComponent ?? SelectedDisk();
+        if (operations.Any(x => x.Component is not null && (x.Component != target ||
+            x.Component.InventoryExecutionId != diagram.StorageSnapshot ||
+            !diagram.Components.Any(c => c.IsStorage && c.Id == x.Component.ComponentId.ToString("D")))))
             throw new InvalidOperationException("La selezione del disco è cambiata. Richiedere una nuova proposta.");
         if (state?.Mode == InvestigationMode.Manual && selected.Length > 1)
             throw new InvalidOperationException("In modalità manuale selezionare una sola lettura.");
@@ -527,15 +538,17 @@ public partial class MainWindow : Window
         }
         var requiresReview = !automatic || selected.Any(x => x.SideEffects == "BoundedMonitoring" || x.RequiresComponent);
         var scope = string.Join("\n", selected.Select(x => $"• {x.Description} ({x.Id} v{x.Version}, limite {x.TimeoutSeconds} s)"));
-        if (selected.Any(x => x.RequiresComponent) && diagram.SelectedComponent is { } disk)
+        if (target is not null && diagram.Components.FirstOrDefault(c => c.Id == target.ComponentId.ToString("D")) is { } disk)
             scope += $"\nDisco: {disk.Model}";
+        if (sequenceResult is not null) diagram.Sequence.Waiting();
         if (requiresReview && MessageBox.Show(this, $"Caso {model.CaseTitle}\n\nOperazioni locali con i diritti correnti. I risultati saranno inviati a Hub.\n\n{scope}",
             "Approvazione diagnostica", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
             return;
 
         if (selected.Any(x => x.RequiresComponent))
-            await hub.AdvertiseAsync(AdvertisedOperations(), token);
+            await hub.AdvertiseAsync(AdvertisedOperations(plannedComponent), token);
         if (thermalCancellation.IsCancellationRequested) return;
+        if (sequenceResult is not null) diagram.Sequence.Executing();
         var permits = await hub.ApproveDiagnosticsAsync(operations, proposed?.RunId, token, state?.Id, requiresReview, repeatReason);
         if (proposed is not null) ApplyProposal(null);
         if (permits.Length != operations.Length || !permits.Zip(operations).All(pair => pair.First.Operation.Matches(pair.Second)) ||
@@ -550,6 +563,7 @@ public partial class MainWindow : Window
         UpdateActions();
         try
         {
+            DiagnosticSubmission? sequenceSubmission = null;
             foreach (var permit in permits)
             {
                 token.ThrowIfCancellationRequested();
@@ -561,20 +575,28 @@ public partial class MainWindow : Window
                     else
                         await hub.VerifyInvestigationPermitAsync(permit.Id, token);
                 }
-                var activeComponent = permit.Operation.Component is not null ? diagram.SelectedComponent : null;
+                var activeComponent = permit.Operation.Component is { } component ? diagram.Components.FirstOrDefault(c => c.Id == component.ComponentId.ToString("D")) : null;
                 if (activeComponent is not null) activeComponent.IsRunning = true;
                 DiagnosticSubmission result;
                 var scopedCollector = collector!;
                 try
                 {
                     result = await runner!.RunAsync(permit, caseId, approved.Id, true, cancel.Token,
-                        thermalProgress is null ? null : (request, ct) => scopedCollector.CollectAsync(request, thermalProgress, ct));
+                        thermalProgress is null && sequenceResult is null ? null : (request, ct) => scopedCollector.CollectAsync(request, thermalProgress, ct),
+                        awaitBoundRelease: sequenceResult is not null);
                 }
                 finally { if (activeComponent is not null) activeComponent.IsRunning = false; }
                 token.ThrowIfCancellationRequested();
                 pendingResults.Add((permit, result));
+                sequenceSubmission = result;
             }
-            await SendPending(hub, token);
+            try { await SendPending(hub, token); }
+            catch
+            {
+                if (sequenceResult is not null) diagram.Sequence.Stop(interrupted: true);
+                throw;
+            }
+            if (sequenceSubmission is not null) sequenceResult?.Invoke(sequenceSubmission);
         }
         finally
         {
@@ -582,7 +604,7 @@ public partial class MainWindow : Window
                 diagnostic = null;
             UpdateActions();
         }
-    });
+    }, sequence: sequenceResult is not null);
 
     private async void Resubmit_Click(object sender, RoutedEventArgs e) => await RunAsync(SendPending);
 
@@ -716,6 +738,7 @@ public partial class MainWindow : Window
         if (disposeClient) client?.Dispose();
         client = null;
         session = null;
+        diagram.Sequence.Stop(interrupted: true);
         current = null;
         diagram.Load([], null);
         pendingMessage = null;

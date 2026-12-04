@@ -19,7 +19,7 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
     private readonly Dictionary<Guid, DateTimeOffset> usedPermits = [];
 
     public async Task<DiagnosticSubmission> RunAsync(DiagnosticPermit permit, Guid caseId, Guid sessionId,
-        bool approved, CancellationToken cancellation, Func<DiagnosticPermit, CancellationToken, Task<JsonElement>>? boundedCollection = null)
+        bool approved, CancellationToken cancellation, Func<DiagnosticPermit, CancellationToken, Task<JsonElement>>? boundedCollection = null, bool awaitBoundRelease = false)
     {
         var capability = DiagnosticRegistry.Require(permit.Operation);
         var started = DateTimeOffset.UtcNow;
@@ -41,7 +41,7 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
         {
             linked.Token.ThrowIfCancellationRequested();
             privilege = collector.GetExecutionPrivilege();
-            if (boundedCollection is not null && capability.SideEffects == "BoundedMonitoring")
+            if (boundedCollection is not null && (capability.SideEffects == "BoundedMonitoring" || awaitBoundRelease))
             {
                 var remaining = permit.ExpiresAtUtc - DateTimeOffset.UtcNow;
                 if (remaining <= TimeSpan.Zero) throw new OperationCanceledException();

@@ -63,12 +63,10 @@
         <ScrollViewer x:Name="History" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True">
             <StackPanel>
                 <StackPanel Visibility="{Binding HasSession, Converter={StaticResource BooleanToVisibility}}">
-                    <WrapPanel Margin="0,6,0,10">
-                        <Button Content="_Analizza" Click="AnalyzeDiagram_Click" IsEnabled="{Binding CanWrite}" Padding="18,8"/>
-                    </WrapPanel>
-                    <diagram:AdaptiveOverviewPanel x:Name="DiagramWorkspace" Margin="0,0,0,20" Visibility="{Binding HasComponents, Converter={StaticResource BooleanToVisibility}}">
+                    <diagram:AdaptiveOverviewPanel x:Name="DiagramWorkspace" Margin="0,0,0,20">
                         <diagram:ComponentTopology/>
                         <StackPanel DataContext="{Binding SelectedComponent}" Background="#192833">
+                            <Button Content="Salva riepilogo analisi" Click="SaveSequenceSummary_Click" IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=Window}}"/>
                             <TextBlock Text="{Binding Title}" Foreground="#8CDEC6" FontSize="16" Margin="14,12,14,0"/>
                             <TextBlock Text="{Binding Model}" FontSize="25" TextWrapping="Wrap" Margin="14,4"/>
                             <TextBlock Text="{Binding HealthText}" Foreground="{Binding StateColor}" Margin="14,0"/>

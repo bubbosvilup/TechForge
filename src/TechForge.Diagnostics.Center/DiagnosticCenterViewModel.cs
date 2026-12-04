@@ -60,6 +60,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     private string? _hierarchyKey;
     public ObservableCollection<SensorRow> Sensors { get; } = [];
     public ThermalMode Thermal { get; }
+    public DiagnosticSequence Sequence { get; } = new();
     public ObservableCollection<ComponentPresentation> Components { get; } = [];
     public ObservableCollection<SensorMetric> Metrics { get; } = [];
     [ObservableProperty] private ComponentPresentation? selectedComponent;
@@ -122,7 +123,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     public BenchmarkViewModel? Benchmark { get; }
     public bool IsBenchmark => Navigation == "Benchmark" && Benchmark is not null;
     public bool IsHardwareContext => !IsStorage && !IsBenchmark;
-    public bool AnyBusy => IsBusy || Storage?.IsBusy == true || Benchmark?.IsBusy == true;
+    public bool AnyBusy => Sequence.Busy || IsBusy || Storage?.IsBusy == true || Benchmark?.IsBusy == true;
     public bool IsOverview => Navigation == "Panoramica";
     public bool IsUpcoming => Navigation == "Benchmark" && Benchmark is null;
     public string UpcomingText => Navigation + ": modulo futuro, non disponibile in D01.";
@@ -136,11 +137,19 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     {
         Thermal = new(thermalClock) { Collect = CollectThermalAsync };
         _engine = engine; _interaction = interaction; Storage = storage; Benchmark = benchmark; RefreshCatalog();
+        Sequence.Changed += () =>
+        {
+            OnIsBusyChanged(IsBusy);
+            Storage?.RefreshSequenceCommands();
+        };
+        if (Storage is not null) Storage.SequenceBusy = () => Sequence.Busy;
+        if (Benchmark is not null) Benchmark.SequenceBusy = () => Sequence.Busy;
         if (Benchmark is not null) Benchmark.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BenchmarkViewModel.IsBusy)) OnIsBusyChanged(IsBusy); };
         if (Storage is not null) Storage.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StorageInspectorViewModel.IsBusy)) OnIsBusyChanged(IsBusy); if (e.PropertyName is nameof(StorageInspectorViewModel.HealthText) or nameof(StorageInspectorViewModel.Summary)) RefreshPresentation(); };
     }
     partial void OnAccessProfileChanged(HardwareAccessProfile value)
     {
+        Sequence.Stop(interrupted: true);
         _graphed.Clear(); SelectedHardwareId = null; RefreshRows(); RefreshInventory(); RefreshPresentation();
         OnPropertyChanged(nameof(Scope)); RefreshCatalog();
         OnIsBusyChanged(IsBusy);
@@ -154,7 +163,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     partial void OnSensorTypeChanged(string value) => RefreshRows();
     partial void OnSearchChanged(string value) => RefreshRows();
     partial void OnIsBusyChanged(bool value)
-    { foreach (var item in Components) item.IsRunning = Storage?.IsBusy == true && Storage.SelectedDisk?.Id == item.Id; OnPropertyChanged(nameof(AnyBusy)); OnPropertyChanged(nameof(IsIdle)); CollectCommand.NotifyCanExecuteChanged(); InventoryCommand.NotifyCanExecuteChanged(); AnalyzeComputerCommand.NotifyCanExecuteChanged(); SnapshotCommand.NotifyCanExecuteChanged(); StartMonitoringCommand.NotifyCanExecuteChanged(); ResetStatisticsCommand.NotifyCanExecuteChanged(); ExportCommand.NotifyCanExecuteChanged(); StopCommand.NotifyCanExecuteChanged(); }
+    { foreach (var item in Components) item.IsRunning = Sequence.Current?.Disk?.Id == item.Id || Storage?.IsBusy == true && Storage.SelectedDisk?.Id == item.Id; OnPropertyChanged(nameof(AnyBusy)); OnPropertyChanged(nameof(IsIdle)); CollectCommand.NotifyCanExecuteChanged(); InventoryCommand.NotifyCanExecuteChanged(); AnalyzeComputerCommand.NotifyCanExecuteChanged(); SnapshotCommand.NotifyCanExecuteChanged(); StartMonitoringCommand.NotifyCanExecuteChanged(); ResetStatisticsCommand.NotifyCanExecuteChanged(); ExportCommand.NotifyCanExecuteChanged(); StopCommand.NotifyCanExecuteChanged(); }
     private bool CanStart() => !AnyBusy && AccessProfile != HardwareAccessProfile.Professional;
     private bool CanStop() => IsBusy;
     private bool CanExport() => !IsBusy && _lastResult is not null;
@@ -259,11 +268,12 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
 
     public async Task StopAndWaitAsync()
     {
+        Sequence.Stop(interrupted: true);
         Thermal.Stop();
         _active?.Cancel();
         if (Storage is not null) await Storage.StopAndWaitAsync();
         if (Benchmark is not null) await Benchmark.StopAndWaitAsync();
-        while (IsBusy) await Task.Delay(50);
+        while (IsBusy || Sequence.Busy) await Task.Delay(50);
     }
     [RelayCommand(CanExecute = nameof(CanStart))]
     private void ResetStatistics()

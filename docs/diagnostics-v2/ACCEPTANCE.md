@@ -103,3 +103,6 @@ For the D06.2 synthetic previews and the physical operator checklist, see [Diagr
 ## D06.3 Thermal Mode
 
 Use the [physical acceptance procedure](THERMAL_MODE.md#physical-acceptance) only on an authorized lab target. Synthetic WPF previews, mocked storage identity tests, and permit tests do not establish physical acceptance.
+
+
+D06.4 physical acceptance remains pending. Exercise exact component consent, retained findings, pause boundaries and target disconnection on an authorized lab target. [Sequence acceptance](DIAGNOSTIC_SEQUENCE_ENGINE.md#physical-acceptance)

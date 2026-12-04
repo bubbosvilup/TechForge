@@ -29,3 +29,6 @@ The NVML and Windows provider series without an inventory association are provid
 On a separately authorized lab machine, inventory two SATA/NVMe disks and confirm that reported counters belong to the correct tile. Repeat with identical models, missing identities, an inventory refresh, and safe device replacement. Verify that ambiguous and replaced devices never inherit the previous tile temperature. Compare available readings with an independently authorized tool. Validate Advanced NVIDIA core telemetry only when the installed library passes the existing gate. Confirm absent CPU and hotspot telemetry render N/D.
 
 On a separate authorized Workbench target, validate case binding, local consent, disconnect, revocation and expiry during a sampling cycle. Inspect the Hub evidence for bounded summaries and verify that the chart remains target-local. Check keyboard navigation and Windows scaling at 100%, 125% and 150% and verify the graph is reachable at 1280 × 720, 1920 × 1080, 2560 × 1440 and 3440 × 1440. Synthetic rendering covers presentation only.
+
+
+D06.4 uses an independently approved Standard temperature step limited to five seconds and five samples. The sequence and interactive Thermal Mode do not start concurrently. Its Workbench step preserves the existing permit and transmission limits. [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md)

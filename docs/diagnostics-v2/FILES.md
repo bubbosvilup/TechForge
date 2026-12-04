@@ -166,3 +166,13 @@ D06.2 updates ComponentTopology, ComponentIllustration, ComponentPresentation, A
 - `tests/TechForge.Diagnostics.Tests/VisualAcceptanceTests.cs` and `WorkbenchBridgeTests.cs` cover synthetic previews, attribution and permit cancellation.
 
 - docs/diagnostics-v2/thermal-previews/ contains the labelled synthetic WPF captures for this milestone.
+
+
+## D06.4 additions
+
+- `src/TechForge.Diagnostics/DiagnosticSequence.cs` contains the typed plan and in-process lifecycle.
+- `src/TechForge.Diagnostics.Center/SequenceIntegration.cs` and `src/TechForge.Workbench/SequenceIntegration.cs` route steps through each host's existing execution and approval boundaries.
+- `tests/TechForge.Diagnostics.Tests/DiagnosticSequenceTests.cs`, `WorkbenchBridgeTests.cs` and `VisualAcceptanceTests.cs` cover synthetic sequencing, Workbench permits and diagram rendering.
+- [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md) describes the scope and acceptance procedure.
+
+- [Sequence previews](sequence-previews) contains the twelve labelled D06.4 synthetic WPF captures.

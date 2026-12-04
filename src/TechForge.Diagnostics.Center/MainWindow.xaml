@@ -44,7 +44,7 @@
         <StackPanel HorizontalAlignment="Center" Margin="12,72" Visibility="{Binding HasComponents, Converter={StaticResource InverseBoolVisibility}}">
           <TextBlock Text="Identifica il computer" FontSize="32" TextAlignment="Center" FontWeight="SemiBold"/>
           <TextBlock Text="Raccoglie i componenti del computer. Le verifiche di integrità richiedono azioni dedicate." TextAlignment="Center" FontSize="16" MaxWidth="440" Margin="0,12,0,24"/>
-          <Button Content="_Analizza" Command="{Binding AnalyzeComputerCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" FontSize="22" Padding="30,14"/>
+
         </StackPanel>
         <DockPanel Margin="0,0,0,12" Visibility="{Binding HasComponents, Converter={StaticResource BoolVisibility}}">
           <WrapPanel DockPanel.Dock="Right"><Button Content="Aggiorna inventario" Command="{Binding AnalyzeComputerCommand}"/></WrapPanel>
@@ -54,7 +54,7 @@
           <WrapPanel><Button Content="Avvia _monitoraggio" Command="{Binding StartMonitoringCommand}" Style="{StaticResource PrimaryButton}"/><Button Content="_Ferma monitoraggio" Command="{Binding StopCommand}"/><Button Content="Leggi sensori" Command="{Binding SnapshotCommand}"/></WrapPanel>
           <Expander Header="Configura monitoraggio e accesso"><StackPanel Margin="0,10"><Button Content="Durata e intervallo…" Click="OnConfigureMonitoring" IsEnabled="{Binding IsIdle}" HorizontalAlignment="Left"/><ComboBox ItemsSource="{Binding AccessProfiles}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding AccessProfile}" IsEnabled="{Binding IsIdle}" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="Profilo di accesso sensori"/></StackPanel></Expander>
         </StackPanel>
-        <local:AdaptiveOverviewPanel x:Name="OverviewComposition" Visibility="{Binding HasComponents, Converter={StaticResource BoolVisibility}}">
+        <local:AdaptiveOverviewPanel x:Name="OverviewComposition">
           <local:ComponentTopology VerticalAlignment="Top"/>
           <Grid VerticalAlignment="Top">
             <ContentControl Content="{Binding SelectedComponent}" ContentTemplate="{StaticResource ComponentDetail}" Visibility="{Binding HasComponents, Converter={StaticResource BoolVisibility}}"/>

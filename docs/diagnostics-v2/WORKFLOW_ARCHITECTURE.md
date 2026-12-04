@@ -7,3 +7,6 @@ Future configuration and repair operations should add typed inputs, declared sid
 For preparation of a sold computer, plan readiness checks, Windows and driver updates, authorized reboot and resume, browser and PDF reader installation, approved office-suite selection and final verification. For notebook optimization, plan health checks, a bounded baseline, Windows and filesystem integrity checks, reviewed cleanup and startup changes, supported storage optimization and before/after verification.
 
 Future command-backed operations should register the executable, validated arguments, timeout, side effects and verification. Dynamically produced commands require separate exact-operation review. This milestone adds no command runner or workflow engine.
+
+
+The D06.4 coordinator is the in-process starting point for the read-oriented diagnostic portion of a future procedure. Durable checkpoints, rebound authorization, reboot recovery and idempotent mutation require separate contracts. [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md#future-integration)

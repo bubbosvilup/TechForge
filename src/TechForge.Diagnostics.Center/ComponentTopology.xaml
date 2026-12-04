@@ -16,8 +16,22 @@
       <Button x:Name="Stop" Content="Interrompi" Click="Stop_Click" Margin="6,0,0,0"/>
     </WrapPanel>
     <TextBlock x:Name="ThermalStatus" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="#A8C9BB"/>
+      <WrapPanel>
+        <Button Content="Analizza componenti" x:Name="SequenceStart" Click="SequenceStart_Click"/>
+        <Button Content="Pausa" x:Name="SequencePause" Click="SequencePause_Click"/>
+        <Button Content="Riprendi" x:Name="SequenceResume" Click="SequenceResume_Click"/>
+        <Button Content="Interrompi analisi" x:Name="SequenceStop" Click="SequenceStop_Click"/>
+      </WrapPanel>
+      <TextBlock x:Name="SequenceStatus" Foreground="#A8C9BB" TextWrapping="Wrap" Margin="0,6"/>
     <Viewbox Stretch="Uniform" HorizontalAlignment="Stretch"><Canvas x:Name="Board" Width="760" Height="510" AutomationProperties.Name="Schema vettoriale logico del computer"/></Viewbox>
     <TextBlock Text="Schema logico · posizioni illustrative" Foreground="#91AAA9" FontSize="14" Margin="8,12,0,0"/>
+    <StackPanel Margin="8,12,8,0">
+      <Expander Header="Piano, copertura e registro" x:Name="SequenceLog">
+        <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <TextBlock x:Name="SequenceEntries" Foreground="#C6D9D4" TextWrapping="Wrap" Margin="8"/>
+        </ScrollViewer>
+      </Expander>
+    </StackPanel>
     <StackPanel x:Name="ThermalDetails" Margin="8,12,8,0" Visibility="Collapsed">
       <TextBlock x:Name="ThermalSelection" Foreground="#E5EDF3" TextWrapping="Wrap" Margin="0,0,0,10"/>
       <local:ThermalChart x:Name="History" Height="178" AutomationProperties.Name="Cronologia temperature in gradi Celsius"/>

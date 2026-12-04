@@ -79,6 +79,7 @@ public sealed class VisualAcceptanceTests
                     Assert.Equal(selectedDisk.Id, storage.SelectedDisk?.Id);
                     await SaveAtSize(window, wrapper, "disk-context-1920x1080", 1920, 1080);
                     await VerifyThermal(window, wrapper, vm, schematic, selectedDisk, clock);
+                    await VerifySequence(window, wrapper, vm, schematic, selectedDisk);
                     vm.SelectedComponent = vm.Components.Single(c => c.Category == "Cpu");
                     window.Width = 1440; window.Height = 960;
                     await Save(window, "overview");
@@ -185,6 +186,72 @@ public sealed class VisualAcceptanceTests
         mode.Invalidate();
         Assert.Empty(mode.Series);
         Assert.Equal(original, vm.Components.ToArray());
+    }
+
+    private static async Task VerifySequence(Window window, FrameworkElement wrapper,
+        DiagnosticCenterViewModel vm, ComponentTopology schematic, ComponentPresentation disk)
+    {
+        var sequence = vm.Sequence;
+        var originalHealth = disk.Health;
+        var historical = new ComponentPresentation
+        {
+            Id = Guid.NewGuid().ToString("D"), Category = "Storage", Model = "Disco sintetico con criticità precedente",
+            Health = ComponentHealth.Critical, ObservedAt = DateTimeOffset.UtcNow.AddMinutes(-12),
+            Evidence = [], Essentials = [], Findings = ["Riscontro storico sintetico"]
+        };
+        vm.Components.Add(historical);
+        var scope = new SequenceDisk(Guid.NewGuid(), disk.Id, disk.Model, true, false);
+        var log = Descendants<Expander>(schematic).Single(e => Equals(e.Header, "Piano, copertura e registro"));
+        log.IsExpanded = true;
+        await Save(window, "sequence-plan");
+        var approved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reachedPause = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sequence.Changed += () => { if (sequence.State == SequenceState.Paused) reachedPause.TrySetResult(); };
+        var task = sequence.RunAsync(new(Guid.NewGuid(), null, null), () => true,
+            d => d == scope, () => [scope], async (step, token) =>
+            {
+                if (step.Operation == SequenceOperation.Inventory)
+                {
+                    await Save(window, "sequence-inventory");
+                    sequence.Pause();
+                }
+                if (step.Operation == SequenceOperation.Smart)
+                {
+                    sequence.Waiting();
+                    await Save(window, "sequence-waiting-authorization");
+                    sequence.Executing();
+                    await Save(window, "sequence-selected-disk-smart");
+                    Assert.Equal(ComponentHealth.Critical, historical.Health);
+                    await Save(window, "sequence-retained-critical-finding");
+                    approved.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                }
+                return new(SequenceState.Completed, Evidence: Guid.NewGuid());
+            });
+        await reachedPause.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        await Save(window, "sequence-paused");
+        vm.SelectedComponent = disk;
+        sequence.Resume();
+        await approved.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        sequence.Stop();
+        await task.WaitAsync(TimeSpan.FromSeconds(8));
+        log.BringIntoView();
+        await Save(window, "sequence-cancelled");
+        Assert.Equal(originalHealth, disk.Health);
+        await sequence.RunAsync(new(Guid.NewGuid(), null, null), () => true, _ => true,
+            () => [scope with { Direct = false, Critical = true }], (step, _) => Task.FromResult(
+                step.Operation == SequenceOperation.Temperature
+                    ? new SequenceOutcome(SequenceState.Unavailable, "Sensore non disponibile.")
+                    : new SequenceOutcome(SequenceState.Completed, Evidence: Guid.NewGuid())));
+        Assert.Contains(sequence.Entries, x => x.Outcome.State == SequenceState.SafetyStopped);
+        foreach (var size in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
+            await SaveAtSize(window, wrapper, "sequence-summary-" + size.Item1 + "x" + size.Item2, size.Item1, size.Item2);
+        var logScroll = Descendants<ScrollViewer>(log).Single();
+        logScroll.ScrollToBottom();
+        log.BringIntoView();
+        await Save(window, "sequence-unsupported-coverage");
+        log.IsExpanded = false;
+        vm.Components.Remove(historical);
     }
 
     private sealed class ThermalClock : TimeProvider

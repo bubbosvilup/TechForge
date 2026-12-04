@@ -17,3 +17,6 @@ D06.2 makes the shared schematic the primary selection surface in Diagnostic Cen
 The shared diagram retains component positions, identity, selection, and diagnostic findings while displaying temperatures and local history. Workbench uses the existing bounded temperature capability and exposes progress locally. See the [implementation and current source limits](THERMAL_MODE.md).
 
 Future sequences can project bounded-operation progress on the existing component context through the same validated engine and authorization.
+
+
+D06.4 adds an explicit inventory-first plan, per-component progress, and a bounded evidence log to the shared schematic. [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md)

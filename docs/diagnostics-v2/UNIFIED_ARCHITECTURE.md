@@ -40,3 +40,6 @@ New transport operations need validation on both sides. A future sequence can co
 ## D06.2
 
 D06.2 shares the WPF component topology and presentation across the standalone and connected hosts. The selected storage command still crosses the D06.1 permit and native identity boundaries. See [Diagram First](DIAGRAM_FIRST.md).
+
+
+D06.4 composes existing registry operations and repair permits in a shared deterministic coordinator. See [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md).

@@ -10,6 +10,11 @@ namespace TechForge.Workbench;
 
 internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramContext
 {
+    public DiagnosticSequence Sequence { get; } = new();
+    public Func<Task>? StartSequence { get; set; }
+    public Task StartSequenceAsync() => StartSequence?.Invoke() ?? Task.CompletedTask;
+    public HashSet<string> AmbiguousDisks { get; } = [];
+    public Dictionary<string, string> DiskTransports { get; } = [];
     public ThermalMode Thermal { get; } = new() { CanChangeInterval = false, IsRemoteEvidence = true };
     private (Guid? Session, Guid? Inventory, Guid? Storage) _identity;
     public ObservableCollection<ComponentPresentation> Components { get; } = [];
@@ -32,6 +37,8 @@ internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramConte
         }
         var selected = SelectedComponent?.Id;
         StorageSnapshot = storage.Evidence?.ExecutionId;
+        DiskTransports.Clear();
+        AmbiguousDisks.Clear();
         Components.Clear();
         if (inventory.Evidence?.ExecutionId is { } inventoryId)
         {
@@ -106,6 +113,8 @@ internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramConte
                         f.StartsWith("Attention ·") ? StorageHealth.Attention : StorageHealth.Unknown, [], null, "Workbench",
                         x.Evidence.Component == component ? f : "Riscontro precedente: " + f, false)).ToArray()));
                 var state = ComponentDiagnosticState.Project(new(sessionId, sessionId, snapshot, id), ComponentExecutionState.Idle, history);
+                if (Field(row, "IdentityStatus") == "Ambiguous") AmbiguousDisks.Add(id);
+                DiskTransports[id] = Field(row, "NativeQueryStatus") == "Unsupported" ? "" : Field(row, "Interface");
                 var disk = Field(row, "Model");
                 var latest = reports.LastOrDefault();
                 var measurements = new List<KeyMeasurement> { new("Firmware", Field(row, "Firmware")), new("Interfaccia", Field(row, "Interface")) };
