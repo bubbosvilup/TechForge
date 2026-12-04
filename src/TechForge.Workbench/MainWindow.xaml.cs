@@ -223,6 +223,7 @@ public partial class MainWindow : Window
     private void DisconnectView()
     {
         diagram.Sequence.Stop(interrupted: true);
+        workflowCancellation?.Cancel();
         current = null;
         diagram.Load([], null);
         diagnostic?.Cancel();
@@ -235,7 +236,7 @@ public partial class MainWindow : Window
 
     private void UpdateActions()
     {
-        model.CanWrite = !busy && !diagram.Sequence.Busy && current is { IsArchived: false };
+        model.CanWrite = !busy && !workflowActive && !diagram.Sequence.Busy && current is { IsArchived: false };
         model.CanApproveProposal = model.CanWrite && proposal is not null;
         model.CanStartInvestigation = model.CanWrite && (investigation is null || investigation.Stage == InvestigationStage.Ended);
         model.CanManageInvestigation = current is { IsArchived: false } && investigation is { Stage: not InvestigationStage.Ended };
@@ -245,9 +246,9 @@ public partial class MainWindow : Window
         model.CanCancelDiagnostics = diagnostic is not null;
     }
 
-    private async Task RunAsync(Func<HubClient, CancellationToken, Task> action, bool sequence = false)
+    private async Task RunAsync(Func<HubClient, CancellationToken, Task> action, bool sequence = false, bool workflow = false)
     {
-        if (busy || diagram.Sequence.Busy && !sequence || client is not { } hub || current is null || connection is not { } lifetime)
+        if (busy || workflowActive && !workflow || diagram.Sequence.Busy && !sequence || client is not { } hub || current is null || connection is not { } lifetime)
             return;
         var token = lifetime.Token;
         busy = true;
@@ -261,6 +262,7 @@ public partial class MainWindow : Window
             {
                 if (ex is HubClientException { Status: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
                     diagram.Sequence.Stop(interrupted: true);
+                if (workflow) workflowCancellation?.Cancel();
                 throw;
             }
         }
@@ -496,7 +498,8 @@ public partial class MainWindow : Window
 
     private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection[]? explicitOperations = null,
         IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null, CancellationToken thermalCancellation = default,
-        Action<DiagnosticSubmission>? sequenceResult = null) => RunAsync(async (hub, token) =>
+        Action<DiagnosticSubmission>? sequenceResult = null,
+        Func<DiagnosticPermit, CancellationToken, Task>? workflowIntent = null) => RunAsync(async (hub, token) =>
     {
         if (session is not { Approved: true, CaseId: { } caseId } approved || current is not { IsArchived: false } || current.Id != caseId)
             return;
@@ -580,6 +583,13 @@ public partial class MainWindow : Window
                     else
                         await hub.VerifyInvestigationPermitAsync(permit.Id, token);
                 }
+                if (workflowIntent is not null)
+                {
+                    cancel.Token.ThrowIfCancellationRequested();
+                    if (state is not null || session?.Id != approved.Id || current?.Id != caseId)
+                        throw new InvalidOperationException("Contesto procedura cambiato.");
+                    await workflowIntent(permit with { ClaimedAtUtc = DateTimeOffset.UtcNow }, cancel.Token);
+                }
                 var activeComponent = permit.Operation.Component is { } component ? diagram.Components.FirstOrDefault(c => c.Id == component.ComponentId.ToString("D")) : null;
                 if (activeComponent is not null) activeComponent.IsRunning = true;
                 DiagnosticSubmission result;
@@ -620,7 +630,7 @@ public partial class MainWindow : Window
                 diagnostic = null;
             UpdateActions();
         }
-    }, sequence: sequenceResult is not null);
+    }, sequence: sequenceResult is not null, workflow: workflowIntent is not null);
 
     private async void Resubmit_Click(object sender, RoutedEventArgs e) => await RunAsync(SendPending);
 
@@ -755,6 +765,7 @@ public partial class MainWindow : Window
         client = null;
         session = null;
         diagram.Sequence.Stop(interrupted: true);
+        workflowCancellation?.Cancel();
         current = null;
         diagram.Load([], null);
         pendingMessage = null;

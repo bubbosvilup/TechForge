@@ -428,6 +428,24 @@ public sealed partial class HubNetworkingTests:IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
     }
 
+    [Fact]
+    public async Task ReviewedWorkflowSummaryUsesExistingCaseScopedIdempotentMessageRoute()
+    {
+        var (workbench, _) = await Pair(DeviceProfile.Repair, first.Id);
+        var (otherTarget, _) = await Pair(DeviceProfile.Repair, second.Id);
+        var submission = Guid.NewGuid();
+        var reference = Guid.NewGuid();
+        string text = $"Procedura sintetica v1 · Osservazioni Workbench non verificate · Evidenza {reference:D}";
+        using var rejected = await otherTarget.PostAsJsonAsync($"/api/cases/{first.Id}/messages", new MessageRequest(submission, text));
+        Assert.False(rejected.IsSuccessStatusCode);
+        var saved = await Message(workbench, text, submission);
+        var duplicate = await Message(workbench, text, submission);
+        Assert.Equal(saved.Id, duplicate.Id);
+        Assert.Contains(reference.ToString("D"), saved.Content);
+        Assert.Single((await repository.GetAsync(first.Id))!.Messages, m => m.Id == saved.Id);
+        Assert.DoesNotContain((await repository.GetAsync(second.Id))!.Messages, m => m.Id == saved.Id);
+    }
+
     [Fact] public async Task WebCannotBypassConsentOrImageApprovalOrPricePolicy()
     {
         var(c,_)=await Pair();var message=await Message(c);var s=await configuration.LoadAsync();s.ExternalConsent=false;await configuration.SaveAsync(s);

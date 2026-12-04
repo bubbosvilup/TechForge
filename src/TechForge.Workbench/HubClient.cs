@@ -52,6 +52,7 @@ internal sealed class HubClient : IDisposable
         return handler;
     }
 
+    public string Authority => http.BaseAddress!.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
     private string CasePath => session is { Approved: true, Profile: 1, CaseId: { } id }
         ? $"/api/cases/{id}" : throw new InvalidOperationException("Sessione di riparazione non approvata.");
 

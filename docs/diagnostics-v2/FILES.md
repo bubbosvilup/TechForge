@@ -179,3 +179,6 @@ D06.2 updates ComponentTopology, ComponentIllustration, ComponentPresentation, A
 
 
 M09 adds WindowsCommandExecution.cs, CommandIntegration.cs and CommandOutputWindow.cs to Workbench, WindowsCommandTests.cs to the diagnostics tests, and an isolated Hub authorization test. See [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md) and [registered commands](../REGISTERED_WINDOWS_COMMANDS.md).
+
+
+M09.1 adds DurableWorkflow.cs in Core, FileWorkflowCheckpointStore.cs, WorkflowTargetIdentity.cs, WorkflowWindow.cs and WorkflowIntegration.cs in Workbench, DurableWorkflowTests.cs, a loopback Hub summary test and synthetic workflow previews. [Workflow documentation](../WORKFLOW_ENGINE.md)

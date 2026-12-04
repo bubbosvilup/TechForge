@@ -6,6 +6,7 @@
  <ItemGroup><ProjectReference Include="../../src/TechForge.Mobile/TechForge.Mobile.csproj" /></ItemGroup>
  <ItemGroup>
    <Compile Include="../../src/TechForge.Workbench/HubClient.cs" Link="Workbench/HubClient.cs" />
+   <Compile Include="../../src/TechForge.Workbench/FileWorkflowCheckpointStore.cs" Link="Workbench/FileWorkflowCheckpointStore.cs" />
    <Compile Include="../../src/TechForge.Workbench/DiagnosticRunner.cs" Link="Workbench/DiagnosticRunner.cs" />
    <Compile Include="../../src/TechForge.Workbench/WindowsDiagnostics.cs" Link="Workbench/WindowsDiagnostics.cs" />
  </ItemGroup>

@@ -20,3 +20,6 @@ Future sequences can project bounded-operation progress on the existing componen
 
 
 D06.4 adds an explicit inventory-first plan, per-component progress, and a bounded evidence log to the shared schematic. [Diagnostic Sequence Engine](DIAGNOSTIC_SEQUENCE_ENGINE.md)
+
+
+The Workbench diagram exposes Procedure for the durable preliminary Windows workflow. [Workflow catalogue](../WORKFLOW_CATALOGUE.md)

@@ -13,3 +13,6 @@ The D06.4 coordinator is the in-process starting point for the read-oriented dia
 
 
 M09 supplies fixed registered Windows diagnostics and exact local review. Durable workflow recovery, mutation verification and reboot semantics remain separate. [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md)
+
+
+M09.1 implements the first persisted Workbench workflow and a test-only reboot boundary. Native update, installation, repair and reboot activation remain separate milestones. [Workflow Engine](../WORKFLOW_ENGINE.md)

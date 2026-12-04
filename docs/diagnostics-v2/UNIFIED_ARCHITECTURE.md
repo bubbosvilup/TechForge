@@ -46,3 +46,6 @@ D06.4 composes existing registry operations and repair permits in a shared deter
 
 
 M09 adds three versioned Windows diagnostic commands to the existing repair registry and permit path. Native dispatch is Workbench-only. [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md)
+
+
+M09.1 adds a Core durable workflow coordinator and an atomic local journal in Workbench. Existing Hub repair permits and evidence persistence remain authoritative. [Workflow Engine](../WORKFLOW_ENGINE.md)

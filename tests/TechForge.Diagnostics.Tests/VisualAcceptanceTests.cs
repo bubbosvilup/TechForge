@@ -51,6 +51,7 @@ public sealed class VisualAcceptanceTests
                     window.Show(); await dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     await Save(window, "empty");
                     await SaveCommandPreviews(window);
+                    await SaveWorkflowPreviews(window);
                     var settings = new MonitoringSettingsWindow(vm); settings.Show(); settings.UpdateLayout(); settings.Close();
                     await vm.InventoryCommand.ExecuteAsync(null); Assert.Equal(7, vm.Components.Count); Assert.Equal(4, vm.Components.Single(c => c.Category == "Memory").Modules.Count);
                     await vm.SnapshotCommand.ExecuteAsync(null);
@@ -284,6 +285,63 @@ public sealed class VisualAcceptanceTests
         SensorReading Reading(ComponentPresentation component, double value) => new(Guid.NewGuid().ToString(),
             component.Id, component.Category, "Temperature", "Sensore " + component.Title, "°C", value,
             MeasurementAvailability.Available, now, "Fixture sintetica");
+    }
+
+    private static async Task SaveWorkflowPreviews(Window owner)
+    {
+        var states = new (string Name, string Status, string Action)[]
+        {
+            ("catalogue", "Catalogo · Verifica preliminare Windows", "Salva e avvia procedura"),
+            ("plan", "Piano · Target sintetico · 6 passi", "Salva e avvia procedura"),
+            ("running", "In esecuzione · Inventario target", "Pausa dopo il passo"),
+            ("authorization", "In attesa di autorizzazione · DISM CheckHealth", "Interrompi"),
+            ("operator", "In attesa del tecnico · Conferma l’installazione", "Confermo l’installazione"),
+            ("paused", "In pausa · 2/6", "Riprendi"),
+            ("interrupted", "Interrotta · Ultimo checkpoint disponibile", "Riprendi"),
+            ("resume", "Ripresa disponibile · Serve un nuovo permesso", "Riprendi"),
+            ("reboot-simulated", "In attesa di riavvio · solo simulazione", "Conferma ambiente sintetico"),
+            ("completed", "Completata entro lo scopo verificato", "Rivedi riepilogo per Hub"),
+            ("unknown", "Interrotta · esito incerto · operazione non ripetibile", "Rivedi e chiudi con copertura incompleta")
+        };
+        var fixture = new TechForge.Workbench.WorkflowWindow { Owner = owner };
+        fixture.Show();
+        try
+        {
+            const string text = "1. Conferma l’installazione Windows del target\n2. Inventario del target\n" +
+                "3. Inventario e stato storage riportato da Windows\n4. DISM CheckHealth\n5. DISM ScanHealth · facoltativo\n" +
+                "6. SFC VerifyOnly · facoltativo\n\nOperazioni Windows soggette ad approvazione locale.";
+            foreach (var (name, status, action) in states)
+            {
+                fixture.ShowState("DATI SINTETICI · Verifica preliminare Windows", status, text, name == "catalogue");
+                fixture.AddAction(action, () => Task.CompletedTask, _ => { });
+                await Save(fixture, "workflow-" + name);
+            }
+            foreach (var (width, height) in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
+            {
+                // Capture the real workflow controls in a desktop-sized synthetic viewport.
+                var content = (UIElement)fixture.Content;
+                fixture.Content = null;
+                var surface = new Grid { Background = new SolidColorBrush(Color.FromRgb(18, 27, 38)) };
+                var frame = new Border { Width = 660, Height = 520, Background = fixture.Background,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = content };
+                frame.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.WhiteSmoke);
+                surface.Children.Add(frame);
+                surface.Measure(new Size(width, height));
+                surface.Arrange(new Rect(0, 0, width, height));
+                surface.UpdateLayout();
+                Assert.InRange(frame.ActualWidth, 650, width);
+                var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(surface);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                Directory.CreateDirectory(PreviewRoot);
+                using var output = File.Create(Path.Combine(PreviewRoot, $"workflow-layout-{width}x{height}.png"));
+                encoder.Save(output);
+                frame.Child = null;
+                fixture.Content = content;
+            }
+        }
+        finally { fixture.Close(); }
     }
 
     private static async Task SaveCommandPreviews(Window owner)

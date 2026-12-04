@@ -11,5 +11,6 @@
     <Compile Include="../../src/TechForge.Workbench/SharedDiagnosticCollector.cs" Link="WorkbenchProtocol/SharedDiagnosticCollector.cs" />
     <Compile Include="../../src/TechForge.Workbench/WindowsCommandExecution.cs" Link="WorkbenchProtocol/WindowsCommandExecution.cs" />
     <Compile Include="../../src/TechForge.Workbench/CommandOutputWindow.cs" Link="WorkbenchProtocol/CommandOutputWindow.cs" />
+    <Compile Include="../../src/TechForge.Workbench/WorkflowWindow.cs" Link="WorkbenchProtocol/WorkflowWindow.cs" />
   </ItemGroup>
 </Project>

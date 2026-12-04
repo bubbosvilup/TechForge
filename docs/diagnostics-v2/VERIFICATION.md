@@ -210,3 +210,20 @@ The starting worktree was clean. HEAD and the live origin ref for feature/diagno
 Both test runs used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced due to the Windows profile context. The intermittent Hub pairing I/O failure did not reproduce. The new tests exercise a fake process, typed argument rejection, privilege, case/session binding, claim and replay, bounded stdout and stderr, interpretation, timeout, cancellation, optional sequence composition, reviewed summary validation, and deduplicated persistence over isolated loopback. Existing simulated AI and outgoing-review tests remain in the full suite. Production process startup was not invoked.
 
 The [eight synthetic previews](command-previews) show a registry-derived catalogue and approval/evidence examples at the four requested sizes, and the actual command-result controls using synthetic streaming, success, failure and cancellation states. They do not establish native execution, whole-Workbench visual acceptance or behavior on physical Windows targets. See the [physical acceptance procedure](../COMMAND_EXECUTION_ENGINE.md#physical-acceptance).
+
+
+## M09.1 Persistent Workflow Engine
+
+Starting worktree was clean. HEAD and the live origin ref for feature/command-execution-engine both resolved to 025bafe9491a0871ccfef30a2e59f502b4d8094f. M09.1 changes remain uncommitted on feature/workflow-engine.
+
+| Check | Result |
+| --- | --- |
+| Main solution, Release | Build succeeded, zero warnings and errors |
+| Diagnostics solution, Release | Build succeeded, zero warnings and errors |
+| Independent diagnostics tests | 247 of 247 passed |
+| Main solution tests | 247 of 247 diagnostics and 180 of 181 application tests passed |
+| Unique total | 427 of 428 passed |
+
+Tests used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced due to profile context. The intermittent Hub pairing I/O failure did not reproduce. An initial restore rejected a redundant ProtectedData package reference, which was removed because the target framework already supplies it. With the NuGet vulnerability feed unreachable, cached dependencies were restored using NuGetAudit=false for that invocation only. No package or project audit setting was changed. Release builds then used --no-restore.
+
+Twelve new tests cover deterministic planning, durable reopen, unknown intent, fresh and expired authorization, case and target isolation, stale revisions and definitions, critical storage, leftover checkpoint drafts, fake reboot recovery/expiry and case-scoped reviewed Hub summaries. Fifteen synthetic WPF previews cover the requested states and four layout sizes. The previews use the actual WorkflowWindow controls with synthetic state and do not render a live Workbench repair session. No production application, native diagnostic command, actual reboot, scheduled task or live AI was used. The production DPAPI target marker and physical restart are part of the pending [acceptance procedure](../WORKFLOW_ENGINE.md#acceptance).

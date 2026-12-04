@@ -109,3 +109,6 @@ D06.4 physical acceptance remains pending. Exercise exact component consent, ret
 
 
 M09 physical acceptance remains pending. Use the separate authorized repair target procedure in [Command Execution Engine](../COMMAND_EXECUTION_ENGINE.md#physical-acceptance).
+
+
+M09.1 physical acceptance remains pending. Exercise restart recovery, target and case binding and resume on a separate authorized target. [Workflow acceptance](../WORKFLOW_ENGINE.md#acceptance)
