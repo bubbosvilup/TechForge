@@ -157,3 +157,20 @@ The rendered previews cover the four specified output sizes, the idle workspace 
 Both Release builds passed with zero warnings and errors. The application suite passed 167/168 and diagnostics passed 229/229 in both solutions, for 397 unique tests. The earlier polish run had the same counts. The only test failure was the known DPAPI profile-context test. The intermittent Hub pairing error did not reproduce. The existing synthetic tests covered explicit inventory, selection without acquisition, case and session authorization, finding retention, and unknown usage.
 
 The refreshed synthetic previews show stronger selection, more readable RAM labels, and contrasting volume usage bars. No production application or actual diagnostic was run. See [home acceptance](HOME_ACCEPTANCE.md).
+
+
+## D06.3 Thermal Mode verification
+
+Starting checkpoint was a1936e9757d26c74d074a2507bb03eefef2e0015. The local and origin-tracking references agreed. The worktree was clean on inspection, including KNOWLEDGE_ENGINE.md. The D06.2.1 baseline comprised 397 unique tests.
+
+| Check | Result |
+| --- | --- |
+| Main solution, Release | Build succeeded, zero warnings and errors |
+| Diagnostics solution, Release | Build succeeded, zero warnings and errors |
+| Diagnostics solution tests | 231 passed of 231 |
+| Main solution tests | 231 of 231 diagnostics and 167 of 168 application tests passed |
+| Unique total | 398 passed of 399, one known failure |
+
+Both test commands used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced because the Windows user profile was unavailable to DPAPI in this context. The intermittent Hub pairing I/O failure did not reproduce. An intermediate build caught an invalid elapsed-time format escape, an inventory-local name collision, and an incompatible dependency from source-linked Workbench code. Each was corrected before the final clean builds. The synthetic review also uncovered clipped memory labels, which were corrected.
+
+The diagnostic suite includes two new cases for exact storage association and Workbench local progress, cancellation and session cleanup. The existing synthetic WPF fixture now checks explicit start, duplicate start suppression, unchanged component controls, missing values, stale readings, statistics, bounds, and stop. Labelled Center captures cover all four requested dimensions and include the selected GPU, selected storage, unavailable CPU, stale and stopped states, and a two-series chart. See [previews](thermal-previews) and [physical acceptance](THERMAL_MODE.md#physical-acceptance). Workbench acquisition was exercised through the test bridge with an injected backend. No production application launch, real hardware acquisition, or live inference was part of this verification.

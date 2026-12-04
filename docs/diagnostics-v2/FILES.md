@@ -156,3 +156,13 @@ The completion changes extend Core Diagnostics.cs and add DiagnosticCaseEvidence
 ## D06.2
 
 D06.2 updates ComponentTopology, ComponentIllustration, ComponentPresentation, AdaptiveOverviewPanel, DiagnosticCenterViewModel, StorageInspectorViewModel and both WPF windows. DiagramContext.cs is the shared selection contract. ConnectedDiagram.cs projects Workbench case evidence. Workbench links the shared control sources. VisualAcceptanceTests.cs and PresentationAndSmartTests.cs cover synthetic verification.
+
+
+## D06.3 additions
+
+- `src/TechForge.Diagnostics.Center/ThermalMode.cs` contains the shared monitoring presentation, stop and invalidation lifecycle, source attribution and rolling statistics.
+- `src/TechForge.Diagnostics.Center/ThermalChart.cs` draws toggleable Celsius series with a time axis and missing-data gaps. The Workbench project links both shared files.
+- `docs/diagnostics-v2/THERMAL_MODE.md` records supported providers and physical acceptance.
+- `tests/TechForge.Diagnostics.Tests/VisualAcceptanceTests.cs` and `WorkbenchBridgeTests.cs` cover synthetic previews, attribution and permit cancellation.
+
+- docs/diagnostics-v2/thermal-previews/ contains the labelled synthetic WPF captures for this milestone.

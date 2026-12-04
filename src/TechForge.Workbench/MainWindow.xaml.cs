@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     private readonly WorkbenchViewModel model = new();
     private readonly IScreenCapture screens = new Screenshot();
     private DiagnosticRunner? runner;
+    private SharedDiagnosticCollector? collector;
     private Guid? runnerSession;
     private readonly List<(DiagnosticPermit Permit, DiagnosticSubmission Result)> pendingResults = [];
     private HubClient? client;
@@ -41,6 +42,17 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = model;
         DiagramWorkspace.DataContext = diagram;
+        diagram.Thermal.Collect = (_, progress, token) =>
+        {
+            if (session is not { Approved: true } approved || approved.ExpiresAt <= DateTimeOffset.UtcNow ||
+                current is not { IsArchived: false } || current.Id != approved.CaseId)
+            {
+                diagram.Thermal.Status = "Autorizzazione richiesta";
+                return Task.CompletedTask;
+            }
+            return ExecuteDiagnostics(null, explicitOperations: [new("temperature", 1, DiagnosticRunner.Empty)],
+                thermalProgress: progress, thermalCancellation: token);
+        };
         diagram.PropertyChanged += async (_, e) =>
         {
             if (e.PropertyName == nameof(ConnectedDiagram.SelectedComponent) && !updatingDiagram &&
@@ -201,6 +213,7 @@ public partial class MainWindow : Window
             foreach (var attachment in updated.Attachments)
                 model.Images.Add(previous.TryGetValue(attachment.Id, out var existing) ? existing : new ImageEntry(attachment));
         }
+        if (updated.IsArchived) diagram.Thermal.Stop();
         current = updated;
         model.CaseTitle = $"{updated.Reference} {updated.Title}".Trim();
         UpdateActions();
@@ -467,8 +480,6 @@ public partial class MainWindow : Window
     private async void AnalyzeDiagram_Click(object sender, RoutedEventArgs e) =>
         await ExecuteDiagnostics(null, explicitOperations: [new("system", 1, DiagnosticRunner.Empty), new("storage", 1, DiagnosticRunner.Empty)]);
 
-    private async void MonitorDiagram_Click(object sender, RoutedEventArgs e) =>
-        await ExecuteDiagnostics(null, explicitOperations: [new("temperature", 1, DiagnosticRunner.Empty)]);
 
     private async void SelectedStorage_Click(object sender, RoutedEventArgs e)
     {
@@ -478,14 +489,16 @@ public partial class MainWindow : Window
             model.Status = "Enumera lo storage e seleziona un disco.";
     }
 
-    private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection[]? explicitOperations = null) => RunAsync(async (hub, token) =>
+    private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection[]? explicitOperations = null,
+        IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null, CancellationToken thermalCancellation = default) => RunAsync(async (hub, token) =>
     {
-        if (session is not { Approved: true, CaseId: { } caseId } approved || current?.Id != caseId)
+        if (session is not { Approved: true, CaseId: { } caseId } approved || current is not { IsArchived: false } || current.Id != caseId)
             return;
         if (runnerSession != approved.Id)
         {
-            runner = new(new SharedDiagnosticCollector(TechForge.Diagnostics.WindowsDiagnosticComposition.Create().Engine,
-                new WindowsDiagnostics(new WmiDiagnosticSource())));
+            collector = new SharedDiagnosticCollector(TechForge.Diagnostics.WindowsDiagnosticComposition.Create().Engine,
+                new WindowsDiagnostics(new WmiDiagnosticSource()));
+            runner = new(collector);
             runnerSession = approved.Id;
         }
         var operations = explicitOperations ?? proposed?.Operations ??
@@ -522,13 +535,17 @@ public partial class MainWindow : Window
 
         if (selected.Any(x => x.RequiresComponent))
             await hub.AdvertiseAsync(AdvertisedOperations(), token);
+        if (thermalCancellation.IsCancellationRequested) return;
         var permits = await hub.ApproveDiagnosticsAsync(operations, proposed?.RunId, token, state?.Id, requiresReview, repeatReason);
         if (proposed is not null) ApplyProposal(null);
         if (permits.Length != operations.Length || !permits.Zip(operations).All(pair => pair.First.Operation.Matches(pair.Second)) ||
             permits.Any(x => x.CaseId != caseId || x.SessionId != approved.Id || x.ProposalRunId != proposed?.RunId || x.InvestigationId != state?.Id ||
                 !selected.Contains(DiagnosticRegistry.Require(x.Operation))))
             throw new InvalidDataException("Le operazioni restituite da Hub non corrispondono all'approvazione.");
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token, thermalCancellation);
+        var remaining = approved.ExpiresAt - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero) return;
+        cancel.CancelAfter(remaining);
         diagnostic = cancel;
         UpdateActions();
         try
@@ -547,7 +564,12 @@ public partial class MainWindow : Window
                 var activeComponent = permit.Operation.Component is not null ? diagram.SelectedComponent : null;
                 if (activeComponent is not null) activeComponent.IsRunning = true;
                 DiagnosticSubmission result;
-                try { result = await runner!.RunAsync(permit, caseId, approved.Id, true, cancel.Token); }
+                var scopedCollector = collector!;
+                try
+                {
+                    result = await runner!.RunAsync(permit, caseId, approved.Id, true, cancel.Token,
+                        thermalProgress is null ? null : (request, ct) => scopedCollector.CollectAsync(request, thermalProgress, ct));
+                }
                 finally { if (activeComponent is not null) activeComponent.IsRunning = false; }
                 token.ThrowIfCancellationRequested();
                 pendingResults.Add((permit, result));

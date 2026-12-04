@@ -10,6 +10,8 @@ namespace TechForge.Workbench;
 
 internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramContext
 {
+    public ThermalMode Thermal { get; } = new() { CanChangeInterval = false, IsRemoteEvidence = true };
+    private (Guid? Session, Guid? Inventory, Guid? Storage) _identity;
     public ObservableCollection<ComponentPresentation> Components { get; } = [];
     [ObservableProperty] private ComponentPresentation? selectedComponent;
     public bool HasComponents => Components.Count != 0;
@@ -22,6 +24,12 @@ internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramConte
             .Where(item => item.Evidence?.SessionId == session && item.Evidence is not null).ToArray();
         var inventory = records.LastOrDefault(x => x.Evidence!.Operation == "system" && x.Evidence.ExecutionId is not null);
         var storage = records.LastOrDefault(x => x.Evidence!.Operation == "storage");
+        var contextIdentity = (session, inventory.Evidence?.ExecutionId, storage.Evidence?.ExecutionId);
+        if (_identity != contextIdentity)
+        {
+            Thermal.Invalidate();
+            _identity = contextIdentity;
+        }
         var selected = SelectedComponent?.Id;
         StorageSnapshot = storage.Evidence?.ExecutionId;
         Components.Clear();

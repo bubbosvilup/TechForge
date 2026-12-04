@@ -98,3 +98,8 @@ D06.1 acceptance uses mocked target providers and approved loopback HTTP. Physic
 ## D06.2
 
 For the D06.2 synthetic previews and the physical operator checklist, see [Diagram First](DIAGRAM_FIRST.md).
+
+
+## D06.3 Thermal Mode
+
+Use the [physical acceptance procedure](THERMAL_MODE.md#physical-acceptance) only on an authorized lab target. Synthetic WPF previews, mocked storage identity tests, and permit tests do not establish physical acceptance.

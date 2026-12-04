@@ -8,6 +8,8 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
     private readonly Dictionary<string, StorageInspection> _evidence = [];
     private readonly Dictionary<string, StorageFinding[]> _historicalFindings = [];
     private IReadOnlyList<StorageVolume> _volumes = [];
+    private DiscoveredStorageDisk[] _thermalTargets = [];
+    internal DiscoveredStorageDisk[] ThermalTargets => Volatile.Read(ref _thermalTargets);
     public IReadOnlyList<StorageVolume> CachedVolumes => _volumes;
     internal IReadOnlyList<(StorageVolume Volume, StorageDisk Disk)> CachedBenchmarkTargets => _volumes
         .Where(v => v.DriveLetter is { Length: 2 } && v.FileSystem is "NTFS" or "ReFS")
@@ -16,6 +18,7 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
         .Where(x => x.Disks.Length == 1).Select(x => (x.Volume, x.Disks[0].Disk)).ToArray();
     public async Task<StorageReport> EnumerateAsync(CancellationToken token)
     {
+        Volatile.Write(ref _thermalTargets, []);
         var discovered = await discovery.EnumerateAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var previous = _disks.Values.ToLookup(d => d.Target.ProviderIdentity);
@@ -38,6 +41,7 @@ public sealed class StorageWorkspace(IStorageDiscovery discovery, IStorageReliab
                 _historicalFindings[id] = findings;
             _disks.Add(id, item with { Disk = item.Disk with { Id = id, ContinuityId = continuity, IdentityStatus = status } });
         }
+        Volatile.Write(ref _thermalTargets, _disks.Values.Where(d => d.Disk.ContinuityId is not null).ToArray());
         return new(_disks.Values.Select(d => d.Disk).ToArray(), null,
             [.. discovered.Limitations.Take(20), "Enumerazione limitata a 32 dischi. Identità di sessione rinnovate a ogni enumerazione; nessuna corrispondenza fisica dedotta per RAID/Storage Spaces."], discovered.Volumes.Take(64).ToArray());
     }

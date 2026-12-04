@@ -2,7 +2,7 @@ using System.Management;
 
 namespace TechForge.Diagnostics;
 
-public sealed record StorageTemperature(string SessionKey, double? Celsius, MeasurementAvailability Availability, string? Reason);
+public sealed record StorageTemperature(string SessionKey, double? Celsius, MeasurementAvailability Availability, string? Reason, string? ComponentId = null);
 public interface IStorageTemperatureApi { Task<IReadOnlyList<StorageTemperature>> ReadAsync(CancellationToken cancellationToken); }
 
 public sealed class WindowsStorageTemperatureBackend(IStorageTemperatureApi api) : IHardwareSensorBackend
@@ -28,19 +28,20 @@ public sealed class WindowsStorageTemperatureBackend(IStorageTemperatureApi api)
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 var values = await owner._api.ReadAsync(cancellationToken).ConfigureAwait(false);
                 var nodes = new List<HardwareNode>(); var sensors = new List<SensorReading>();
-                foreach (var value in values.Take(16))
+                foreach (var value in values.Take(16).GroupBy(v => v.SessionKey).Where(g => g.Count() == 1).Select(g => g.Single()))
                 {
                     if (!owner._identities.TryGetValue(value.SessionKey, out var identity))
                     {
                         if (owner._identities.Count >= 128) throw new InvalidOperationException("Storage identity limit.");
                         owner._identities[value.SessionKey] = identity = (Guid.NewGuid().ToString(), Guid.NewGuid().ToString());
                     }
-                    nodes.Add(new(identity.Node, null, "Storage", "Unità storage · provider Windows #" + (nodes.Count + 1)));
-                    sensors.Add(ToolExecutionContext.Normalize(new(identity.Sensor, identity.Node, "Storage", "Temperature", "Temperatura storage riportata", "°C",
+                    string hardwareId = value.ComponentId ?? identity.Node;
+                    nodes.Add(new(hardwareId, null, "Storage", "Unità storage · provider Windows #" + (nodes.Count + 1)));
+                    sensors.Add(ToolExecutionContext.Normalize(new(identity.Sensor, hardwareId, "Storage", "Temperature", "Temperatura storage riportata", "°C",
                         value.Celsius, value.Availability, DateTimeOffset.UtcNow, owner.Source, ValueOrigin.Reported, EvidenceQuality.ProviderReported, value.Reason)));
                 }
                 if (nodes.Count == 0) throw new SensorBackendUnavailableException("Il provider Windows non espone contatori di temperatura storage; nessun accesso SMART diretto.");
-                return new(nodes, sensors, ["Temperatura riportata dal provider Windows; identità locali non correlate automaticamente all'inventario. Nessun log SMART o stato di salute raccolto."]);
+                return new(nodes, sensors, ["Temperatura riportata dal provider Windows; associazione all'inventario solo con identità e relazione Windows univoche. Nessun log SMART o stato di salute raccolto."]);
             }
             finally { _reads.Release(); }
         }
@@ -53,32 +54,43 @@ public sealed class WindowsStorageTemperatureBackend(IStorageTemperatureApi api)
     }
 }
 
-public sealed class WindowsStorageTemperatureApi : IStorageTemperatureApi
+public sealed class WindowsStorageTemperatureApi(StorageWorkspace? storage = null) : IStorageTemperatureApi
 {
     public Task<IReadOnlyList<StorageTemperature>> ReadAsync(CancellationToken cancellationToken) => Task.Run<IReadOnlyList<StorageTemperature>>(() =>
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         try
         {
-        using var searcher = new ManagementObjectSearcher(new ManagementScope(@"root\Microsoft\Windows\Storage"),
-            new ObjectQuery("SELECT DeviceId,Temperature FROM MSFT_StorageReliabilityCounter"),
-            new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(3), ReturnImmediately = false, BlockSize = 1 });
-        using var values = searcher.Get();
-        var result = new List<StorageTemperature>();
-        foreach (ManagementObject value in values)
-        {
-            using (value)
+            var targets = storage?.ThermalTargets ?? [];
+            var before = targets.Length == 0 ? null : Associations(targets, cancellationToken);
+            var readings = new List<(string Key, double? Temperature)>();
+            using (var rows = WindowsStorageDiscovery.Query("SELECT ObjectId,Temperature FROM MSFT_StorageReliabilityCounter"))
+                foreach (ManagementObject row in rows)
+                {
+                    using (row)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (readings.Count == 16) break;
+                        string key = WindowsStorageDiscovery.Key(row.Path.Path);
+                        if (key.Length == 0) continue;
+                        double? temperature = row["Temperature"] is object raw
+                            ? Convert.ToDouble(raw, System.Globalization.CultureInfo.InvariantCulture) : null;
+                        readings.Add((key, temperature));
+                    }
+                }
+
+            var after = before?.Count > 0 ? Associations(targets, cancellationToken) : null;
+            var sameInventory = ReferenceEquals(targets, storage?.ThermalTargets);
+            return readings.Select(reading =>
             {
-                cancellationToken.ThrowIfCancellationRequested(); if (result.Count >= 16) break;
-                // Internal DeviceId associates samples; never return it or collect serials/unique IDs.
-                string? key = value["DeviceId"]?.ToString();
-                if (string.IsNullOrEmpty(key)) continue;
-                double? temperature = value["Temperature"] is object raw ? Convert.ToDouble(raw, System.Globalization.CultureInfo.InvariantCulture) : null;
-                result.Add(new(key, temperature, temperature is null ? MeasurementAvailability.Missing : MeasurementAvailability.Available,
-                    temperature is null ? "Il provider Windows non ha fornito la temperatura." : null));
-            }
-        }
-        return result;
+                string? componentId = null;
+                if (sameInventory && before is not null && after is not null &&
+                    before.TryGetValue(reading.Key, out var first) && after.TryGetValue(reading.Key, out var last) && first == last)
+                    componentId = first;
+                return new StorageTemperature(reading.Key + "|" + componentId, reading.Temperature,
+                    reading.Temperature is null ? MeasurementAvailability.Missing : MeasurementAvailability.Available,
+                    reading.Temperature is null ? "Il provider Windows non ha fornito la temperatura." : null, componentId);
+            }).ToArray();
         }
         catch (ManagementException ex)
         {
@@ -91,4 +103,10 @@ public sealed class WindowsStorageTemperatureApi : IStorageTemperatureApi
             });
         }
     }, cancellationToken);
+
+    private static Dictionary<string, string>? Associations(DiscoveredStorageDisk[] targets, CancellationToken token)
+    {
+        try { return WindowsStorageDiscovery.ThermalAssociations(targets, token); }
+        catch (ManagementException) { return null; }
+    }
 }

@@ -42,7 +42,8 @@ public sealed class VisualAcceptanceTests
                     var storage = new StorageInspectorViewModel(storageEngine, interaction, new TestEnvironment());
                     var benchmark = new BenchmarkViewModel(storageEngine, new BenchmarkWorkspace(workspace), interaction);
                     var engine = new DiagnosticEngine(new([new InventoryTool(new Iteration2Inventory()), new SensorsTool(new Iteration2SensorBackend(), false)]), new TestEnvironment());
-                    var vm = new DiagnosticCenterViewModel(engine, interaction, storage, benchmark);
+                    var clock = new ThermalClock();
+                    var vm = new DiagnosticCenterViewModel(engine, interaction, storage, benchmark, clock);
                     window = new MainWindow(vm) { Title = "SYNTHETIC DESIGN FIXTURE — NOT HARDWARE EVIDENCE", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
                     var content = (UIElement)window.Content; window.Content = null;
                     var wrapper = new DockPanel { Background = window.Background }; var banner = new TextBlock { Text = "DATI SINTETICI DI DESIGN · NESSUNA OSSERVAZIONE REALE", Background = Brushes.DarkOrange, Foreground = Brushes.Black, Padding = new Thickness(10) };
@@ -77,6 +78,7 @@ public sealed class VisualAcceptanceTests
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Assert.Equal(selectedDisk.Id, storage.SelectedDisk?.Id);
                     await SaveAtSize(window, wrapper, "disk-context-1920x1080", 1920, 1080);
+                    await VerifyThermal(window, wrapper, vm, schematic, selectedDisk, clock);
                     vm.SelectedComponent = vm.Components.Single(c => c.Category == "Cpu");
                     window.Width = 1440; window.Height = 960;
                     await Save(window, "overview");
@@ -114,6 +116,108 @@ public sealed class VisualAcceptanceTests
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(60)); thread.Join(TimeSpan.FromSeconds(5));
     }
+    private static async Task VerifyThermal(Window window, FrameworkElement wrapper,
+        DiagnosticCenterViewModel vm, ComponentTopology schematic, ComponentPresentation disk, ThermalClock clock)
+    {
+        var mode = vm.Thermal;
+        var cpu = vm.Components.Single(c => c.Category == "Cpu");
+        var gpu = vm.Components.First(c => c.Category == "Gpu");
+        var sameModel = new ComponentPresentation { Id = Guid.NewGuid().ToString(), Model = gpu.Model,
+            Category = gpu.Category, Essentials = [], Evidence = [], ObservedAt = DateTimeOffset.UtcNow };
+        var original = vm.Components.ToArray();
+        var gpuButton = Descendants<Button>(schematic).Single(b => ReferenceEquals(b.DataContext, gpu));
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        mode.PropertyChanged += (_, _) => { if (mode.Series.Count == 2) seen.TrySetResult(); };
+        var calls = 0;
+        var releases = 0;
+        mode.Collect = async (interval, progress, token) =>
+        {
+            Assert.Equal(1, interval);
+            calls++;
+            try
+            {
+                progress.Report(ThermalFixture(gpu, disk, clock.GetUtcNow()));
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            finally { releases++; }
+        };
+
+        mode.Show(true);
+        gpuButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(0, calls);
+        var monitoring = mode.StartAsync();
+        await seen.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        await mode.StartAsync();
+        Assert.Equal(1, calls);
+        Assert.Equal(original, vm.Components.ToArray());
+        Assert.Same(gpuButton, Descendants<Button>(schematic).Single(b => ReferenceEquals(b.DataContext, gpu)));
+        Assert.Single(mode.For(gpu, original.Append(sameModel)));
+        Assert.Empty(mode.For(sameModel, original.Append(sameModel)));
+        Assert.Empty(mode.For(gpu, original.Append(gpu)));
+        Assert.Empty(mode.For(cpu, original));
+        var diskSeries = Assert.Single(mode.For(disk, original));
+        Assert.Contains("N/D", ThermalSeries.Format(diskSeries.Points[^2].Value));
+        Assert.Equal(300, diskSeries.Points.Count);
+        Assert.Equal("Min 30 °C · Max 34 °C · Media 32 °C", diskSeries.Range);
+        Assert.True(mode.Running);
+        Assert.Equal(0, releases);
+        foreach (var size in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
+            await SaveAtSize(window, wrapper, "thermal-active-gpu-" + size.Item1 + "x" + size.Item2, size.Item1, size.Item2);
+        vm.SelectedComponent = disk;
+        await Save(window, "thermal-storage");
+        vm.SelectedComponent = cpu;
+        await Save(window, "thermal-cpu-unavailable");
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.False(mode.IsCurrent(diskSeries.Reading));
+        await Task.Delay(TimeSpan.FromMilliseconds(550));
+        await Save(window, "thermal-stale-while-active");
+        mode.Stop();
+        await monitoring.WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.Equal(1, releases);
+        Assert.All(mode.Series, s => Assert.False(mode.IsCurrent(s.Reading)));
+        Assert.Equal("Lettura precedente", mode.Availability(diskSeries));
+        await Save(window, "thermal-stopped-stale");
+        var history = Descendants<ThermalChart>(schematic).Single();
+        ((FrameworkElement)history.Parent).BringIntoView();
+        await Save(window, "thermal-history-two-series");
+        mode.Show(false);
+        Assert.False(mode.IsVisible);
+        mode.Invalidate();
+        Assert.Empty(mode.Series);
+        Assert.Equal(original, vm.Components.ToArray());
+    }
+
+    private sealed class ThermalClock : TimeProvider
+    {
+        private DateTimeOffset _time = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => _time;
+        public void Advance(TimeSpan span) => _time += span;
+    }
+
+    private static DiagnosticResult ThermalFixture(ComponentPresentation gpu, ComponentPresentation disk, DateTimeOffset now)
+    {
+        var readings = new[] { Reading(gpu, 45), Reading(disk, 34) };
+        var statistics = readings.Select(r =>
+        {
+            var points = Enumerable.Range(0, 305).Select(i =>
+            {
+                double? value = i == 303 ? null : i % 2 == 0 ? r.Value : r.Value - 4;
+                return new SensorPoint(now.AddMilliseconds((i - 304) * 950), value,
+                    value is null ? MeasurementAvailability.Missing : MeasurementAvailability.Available);
+            }).ToArray();
+            return new SensorStatistics(r.Id, r.HardwareId, r.Category, r.Type, r.Label, r.Unit,
+                r.Value, null, null, null, 304, 1, points[0].Timestamp, now, points);
+        }).ToArray();
+        return new("hardware.sensors.monitor", 1, Guid.NewGuid(), DiagnosticJson.Element(new { }), now, now,
+            CompletionState.Partial, PrivilegeCategory.StandardUser, ["Fixture"],
+            [new(gpu.Id, null, gpu.Category, gpu.Model), new(disk.Id, null, disk.Category, disk.Model)],
+            [], readings, statistics, [], [], [], []);
+
+        SensorReading Reading(ComponentPresentation component, double value) => new(Guid.NewGuid().ToString(),
+            component.Id, component.Category, "Temperature", "Sensore " + component.Title, "°C", value,
+            MeasurementAvailability.Available, now, "Fixture sintetica");
+    }
+
     private static async Task SaveAtSize(Window window, FrameworkElement content, string name, int width, int height)
     {
         window.Width = width; window.Height = height; window.UpdateLayout();

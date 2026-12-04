@@ -47,7 +47,7 @@
           <Button Content="_Analizza" Command="{Binding AnalyzeComputerCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" FontSize="22" Padding="30,14"/>
         </StackPanel>
         <DockPanel Margin="0,0,0,12" Visibility="{Binding HasComponents, Converter={StaticResource BoolVisibility}}">
-          <WrapPanel DockPanel.Dock="Right"><Button Content="Aggiorna inventario" Command="{Binding AnalyzeComputerCommand}"/><Button Content="Monitora temperature" Command="{Binding StartMonitoringCommand}"/><Button Content="Ferma" Command="{Binding StopCommand}"/></WrapPanel>
+          <WrapPanel DockPanel.Dock="Right"><Button Content="Aggiorna inventario" Command="{Binding AnalyzeComputerCommand}"/></WrapPanel>
           <StackPanel><TextBlock Text="{Binding ComputerSummary}" FontSize="32" FontWeight="SemiBold"/><TextBlock Text="{Binding SystemSummary}" FontSize="18" Foreground="#C4D5D9" Margin="0,6,0,0"/><TextBlock Text="{Binding InventoryNotice}" FontSize="14" Foreground="#90ABBB" Margin="0,6,0,0"/></StackPanel>
         </DockPanel>
         <StackPanel Visibility="{Binding IsHardware, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,18">

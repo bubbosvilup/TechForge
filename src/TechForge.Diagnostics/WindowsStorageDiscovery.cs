@@ -94,9 +94,7 @@ public sealed class WindowsStorageDiscovery : IStorageDiscovery, IStorageReliabi
         var protocol = bus switch { 17 => StorageProtocol.Nvme, 3 or 11 => StorageProtocol.Ata, 7 => StorageProtocol.Usb, _ => StorageProtocol.Unsupported };
         string busName = bus switch { 3 => "ATA", 11 => "SATA", 17 => "NVMe", 7 => "USB", 8 => "RAID", 14 => "Virtual", 15 => "File-backed virtual", 16 => "Storage Spaces", _ => "Windows BusType " + bus };
         // UniqueId stays only inside the private acquisition fingerprint, never in the evidence record.
-        string identity = row["UniqueId"]?.ToString() ?? "";
-        bool meaningfulIdentity = identity.Length >= 8 && !identity.Equals("Unknown", StringComparison.OrdinalIgnoreCase) && identity.Any(c => char.IsAsciiLetterOrDigit(c) && c != '0');
-        string fingerprint = !meaningfulIdentity ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(number + "|" + identity + "|" + row["Size"] + "|" + bus)));
+        var (fingerprint, providerIdentity) = DiskIdentity(row);
         var disk = new StorageDisk("", Text(row["Model"]) ?? "Modello non disponibile", Text(row["Manufacturer"]), Text(row["FirmwareVersion"]), Number(row["Size"]),
             busName, protocol, "Unknown; no rotational/SSD assumption", UInt(row["LogicalSectorSize"]), UInt(row["PhysicalSectorSize"]),
             Number(row["PartitionStyle"]) switch { 0 => "RAW", 1 => "MBR", 2 => "GPT", _ => "Unknown" },
@@ -106,8 +104,6 @@ public sealed class WindowsStorageDiscovery : IStorageDiscovery, IStorageReliabi
         bool native = bus is 11 or 17 && fingerprint.Length == 64;
         disk = disk with { NativeQueryStatus = native ? "RequiresLocalApproval" : "Unsupported",
             NativeQueryReason = native ? "Percorso Windows nativo previsto; supporto reale da verificare solo con lettura autorizzata. Possibile risveglio del dispositivo." : "Bus non revisionato (USB/RAID/virtual/ATA parallelo) o identità locale mancante. Nessun passthrough o fallback." };
-        var providerIdentity = native ? Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes(identity + "|" + row["Size"] + "|" + bus))) : null;
         return new(disk, new(number, fingerprint, protocol, native, providerIdentity));
     }
     public Task<IReadOnlyList<StorageField>> ReadAsync(StorageAccessTarget target, CancellationToken token) => Task.Run<IReadOnlyList<StorageField>>(() =>
@@ -145,13 +141,76 @@ public sealed class WindowsStorageDiscovery : IStorageDiscovery, IStorageReliabi
         return fields.Select(name => new StorageField("windows." + name, name, null, null, ValueOrigin.Unavailable, MeasurementAvailability.Unsupported,
             "Windows MSFT_StorageReliabilityCounter", "Nessuna associazione univoca al disco selezionato esposta dal provider.")).ToArray();
     }, token);
-    private static ManagementObjectCollection Query(string query)
+    internal static Dictionary<string, string> ThermalAssociations(DiscoveredStorageDisk[] targets, CancellationToken token)
+    {
+        var disks = new List<(string Key, string? ProviderIdentity, string Fingerprint)>();
+        using (var rows = Query("SELECT Number,UniqueId,Size,BusType FROM MSFT_Disk"))
+            foreach (ManagementObject row in rows)
+            {
+                using (row)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (disks.Count == 32) return new(StringComparer.OrdinalIgnoreCase);
+                    var identity = DiskIdentity(row);
+                    disks.Add((Key(row.Path.Path), identity.ProviderIdentity, identity.Fingerprint));
+                }
+            }
+
+        var links = new List<(string Disk, string Counter)>();
+        using (var rows = Query("SELECT Disk,StorageReliabilityCounter FROM MSFT_DiskToStorageReliabilityCounter"))
+            foreach (ManagementObject row in rows)
+            {
+                using (row)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (links.Count == 128) return new(StringComparer.OrdinalIgnoreCase);
+                    links.Add((Key(row["Disk"]?.ToString()), Key(row["StorageReliabilityCounter"]?.ToString())));
+                }
+            }
+        return MatchThermalAssociations(targets, disks, links);
+    }
+
+    internal static Dictionary<string, string> MatchThermalAssociations(DiscoveredStorageDisk[] targets,
+        IReadOnlyList<(string Key, string? ProviderIdentity, string Fingerprint)> disks,
+        IReadOnlyList<(string Disk, string Counter)> links)
+    {
+        var byIdentity = disks.ToLookup(d => d.ProviderIdentity);
+        var matches = new List<(string Counter, string Id)>();
+        foreach (var target in targets)
+        {
+            if (target.Target.ProviderIdentity is not { } identity || target.Target.Fingerprint.Length == 0) continue;
+            var candidates = byIdentity[identity];
+            if (candidates.Count() != 1) continue;
+            var disk = candidates.Single();
+            if (disk.Fingerprint != target.Target.Fingerprint) continue;
+            if (StorageReliabilityAssociation.UniqueCounter(disk.Key, links) is { } counter)
+                matches.Add((counter, target.Disk.Id));
+        }
+        return matches.GroupBy(m => m.Counter, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single().Id, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static (string Fingerprint, string? ProviderIdentity) DiskIdentity(ManagementBaseObject row)
+    {
+        var number = Number(row["Number"]);
+        var bus = Number(row["BusType"]) ?? 0;
+        string identity = row["UniqueId"]?.ToString() ?? "";
+        bool meaningful = identity.Length >= 8 && !identity.Equals("Unknown", StringComparison.OrdinalIgnoreCase) &&
+            identity.Any(c => char.IsAsciiLetterOrDigit(c) && c != '0');
+        if (number is null || !meaningful) return ("", null);
+        string fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(number + "|" + identity + "|" + row["Size"] + "|" + bus)));
+        string? provider = bus is 11 or 17 ? Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(identity + "|" + row["Size"] + "|" + bus))) : null;
+        return (fingerprint, provider);
+    }
+
+    internal static ManagementObjectCollection Query(string query)
     {
         using var searcher = new ManagementObjectSearcher(new ManagementScope(Scope), new ObjectQuery(query),
             new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(3), ReturnImmediately = false, BlockSize = 1 });
         return searcher.Get();
     }
-    private static string Key(string? path) => string.IsNullOrEmpty(path) ? "" : new ManagementPath(path).RelativePath;
+    internal static string Key(string? path) => string.IsNullOrEmpty(path) ? "" : new ManagementPath(path).RelativePath;
     private static string? Text(object? value) => value is string text && !string.IsNullOrWhiteSpace(text) ? ToolExecutionContext.Text(text.Trim()) : null;
     private static ulong? Number(object? value) => value is not null && ulong.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out var number) ? number : null;
     private static uint? UInt(object? value) => Number(value) is ulong number && number is > 0 and <= uint.MaxValue ? (uint)number : null;

@@ -110,6 +110,60 @@ public sealed class WorkbenchBridgeTests
     }
 
     [Fact]
+    public async Task ThermalProgressStaysLocalAndCancellationWaitsForRelease()
+    {
+        var fixture = new FixtureBackend();
+        var engine = new DiagnosticEngine(new([new SensorsTool(fixture, true)]), new TestEnvironment());
+        var collector = new SharedDiagnosticCollector(engine, new RejectSupplementary());
+        var runner = new DiagnosticRunner(collector);
+        var permit = Permit("temperature");
+        using var cancellation = new CancellationTokenSource();
+        var firstSample = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var progress = new SignalProgress(firstSample);
+        Task<JsonElement> Collect(DiagnosticPermit request, CancellationToken token) =>
+            collector.CollectAsync(request, progress, token);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            runner.RunAsync(permit, Guid.NewGuid(), permit.SessionId, true, cancellation.Token, Collect));
+        Assert.Equal(0, fixture.Opens);
+        var pending = runner.RunAsync(permit, permit.CaseId, permit.SessionId, true, cancellation.Token, Collect);
+        await firstSample.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        cancellation.Cancel();
+        var stopped = await pending.WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.Equal(DiagnosticExecutionState.Cancelled, stopped.State);
+        Assert.Empty(stopped.Output.EnumerateObject());
+        Assert.Equal(1, fixture.Opens);
+        Assert.Equal(1, fixture.Disposals);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            runner.RunAsync(permit, permit.CaseId, permit.SessionId, true, default, Collect));
+    }
+
+    [Fact]
+    public void ThermalStorageAssociationsRequireUnambiguousInventoryAndFreshFingerprint()
+    {
+        var (_, _, discovery, _, _) = StorageFixture.Create();
+        var first = new DiscoveredStorageDisk(StorageFixture.Disk() with { Id = "a" },
+            discovery.Target with { ProviderIdentity = "first", Fingerprint = "original" });
+        var second = first with { Disk = first.Disk with { Id = "b" },
+            Target = first.Target with { ProviderIdentity = "second", Fingerprint = "other" } };
+        var current = new[] { ("device-2", (string?)"first", "original"), ("device-1", (string?)"second", "other") };
+        var links = new[] { ("device-1", "counter-x"), ("device-2", "counter-y") };
+        var matches = WindowsStorageDiscovery.MatchThermalAssociations([first, second], current, links);
+        Assert.Equal("a", matches["counter-y"]);
+        Assert.Equal("b", matches["counter-x"]);
+        current[0] = ("device-2", "first", "replacement");
+        Assert.DoesNotContain("counter-y", WindowsStorageDiscovery.MatchThermalAssociations([first], current, links));
+        current[0] = ("device-2", "second", "other");
+        Assert.Empty(WindowsStorageDiscovery.MatchThermalAssociations([second], current, links));
+        Assert.Empty(WindowsStorageDiscovery.MatchThermalAssociations(
+            [first with { Target = first.Target with { ProviderIdentity = null } }], current, links));
+    }
+
+    private sealed class SignalProgress(TaskCompletionSource signal) : IProgress<TechForge.Diagnostics.DiagnosticResult>
+    {
+        public void Report(TechForge.Diagnostics.DiagnosticResult value) => signal.TrySetResult();
+    }
+
+    [Fact]
     public async Task ComponentIdentitySeparatesTargetsSnapshotsAndIdenticalDevices()
     {
         var (engine, _, _, _, _) = StorageFixture.Create();

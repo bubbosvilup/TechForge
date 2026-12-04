@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using TechForge.Core;
 
 namespace TechForge.Workbench;
@@ -19,7 +19,7 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
     private readonly Dictionary<Guid, DateTimeOffset> usedPermits = [];
 
     public async Task<DiagnosticSubmission> RunAsync(DiagnosticPermit permit, Guid caseId, Guid sessionId,
-        bool approved, CancellationToken cancellation)
+        bool approved, CancellationToken cancellation, Func<DiagnosticPermit, CancellationToken, Task<JsonElement>>? boundedCollection = null)
     {
         var capability = DiagnosticRegistry.Require(permit.Operation);
         var started = DateTimeOffset.UtcNow;
@@ -41,11 +41,24 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
         {
             linked.Token.ThrowIfCancellationRequested();
             privilege = collector.GetExecutionPrivilege();
-            var collection = collector is IPermitDiagnosticCollector bound
-                ? bound.CollectAsync(permit, linked.Token)
-                : capability.RequiresComponent ? throw new InvalidOperationException("Componente non risolvibile.")
-                : collector.CollectAsync(capability.Id, linked.Token);
-            output = await collection.WaitAsync(linked.Token);
+            if (boundedCollection is not null && capability.SideEffects == "BoundedMonitoring")
+            {
+                var remaining = permit.ExpiresAtUtc - DateTimeOffset.UtcNow;
+                if (remaining <= TimeSpan.Zero) throw new OperationCanceledException();
+                using var expiry = new CancellationTokenSource(remaining);
+                using var boundToken = CancellationTokenSource.CreateLinkedTokenSource(linked.Token, expiry.Token);
+                output = await boundedCollection(permit, boundToken.Token);
+                boundToken.Token.ThrowIfCancellationRequested();
+            }
+            else
+            {
+                var collection = collector is IPermitDiagnosticCollector bound
+                    ? bound.CollectAsync(permit, linked.Token)
+                    : capability.RequiresComponent ? throw new InvalidOperationException("Componente non risolvibile.")
+                    : collector.CollectAsync(capability.Id, linked.Token);
+                output = await collection.WaitAsync(linked.Token);
+            }
+            linked.Token.ThrowIfCancellationRequested();
             if (!output.EnumerateObject().Any())
                 state = DiagnosticExecutionState.Unavailable;
             DiagnosticRegistry.ValidateResult(permit, new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege));

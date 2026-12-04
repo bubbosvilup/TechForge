@@ -59,6 +59,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     [ObservableProperty] private string inventoryNotice = "Inventario non ancora raccolto";
     private string? _hierarchyKey;
     public ObservableCollection<SensorRow> Sensors { get; } = [];
+    public ThermalMode Thermal { get; }
     public ObservableCollection<ComponentPresentation> Components { get; } = [];
     public ObservableCollection<SensorMetric> Metrics { get; } = [];
     [ObservableProperty] private ComponentPresentation? selectedComponent;
@@ -84,6 +85,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     private void RefreshPresentation()
     {
         string? selected = SelectedComponent?.Id; string? module = SelectedComponent?.SelectedModule?.Id;
+        Thermal.Invalidate();
         Components.Clear(); foreach (var item in ComponentProjector.CreateOverview(_inventory, _lastSensorResult, _sensorPresentation.Readings).Where(c => c.Category != "Storage" || Storage?.Disks.Count is not > 0).Concat(Storage?.ComponentSummaries ?? [])) { item.IsRunning |= IsBusy; Components.Add(item); }
         SelectedComponent = Components.FirstOrDefault(c => c.Id == selected) ?? Components.FirstOrDefault(c => c.Category == "Cpu") ?? Components.FirstOrDefault();
         if (SelectedComponent is not null) SelectedComponent.SelectedModule = SelectedComponent.Modules.FirstOrDefault(m => m.Id == module);
@@ -130,8 +132,9 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
         HardwareAccessProfile.AdvancedSensors => "Sensori avanzati: include Standard e letture GPU NVIDIA tramite driver già installato e DLL verificata. Conferma locale per ogni esecuzione; possibile risveglio GPU. Nessuna installazione o regolazione.",
         _ => "Professional bloccato: nessun percorso di basso livello con componenti fidati e compatibili è stato validato. Nessun accesso hardware verrà eseguito con questo profilo."
     };
-    public DiagnosticCenterViewModel(DiagnosticEngine engine, ILocalInteraction interaction, StorageInspectorViewModel? storage = null, BenchmarkViewModel? benchmark = null)
+    public DiagnosticCenterViewModel(DiagnosticEngine engine, ILocalInteraction interaction, StorageInspectorViewModel? storage = null, BenchmarkViewModel? benchmark = null, TimeProvider? thermalClock = null)
     {
+        Thermal = new(thermalClock) { Collect = CollectThermalAsync };
         _engine = engine; _interaction = interaction; Storage = storage; Benchmark = benchmark; RefreshCatalog();
         if (Benchmark is not null) Benchmark.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BenchmarkViewModel.IsBusy)) OnIsBusyChanged(IsBusy); };
         if (Storage is not null) Storage.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StorageInspectorViewModel.IsBusy)) OnIsBusyChanged(IsBusy); if (e.PropertyName is nameof(StorageInspectorViewModel.HealthText) or nameof(StorageInspectorViewModel.Summary)) RefreshPresentation(); };
@@ -146,7 +149,7 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     partial void OnSelectedHardwareIdChanged(string? value) { RefreshRows(); OnPropertyChanged(nameof(SelectedHardwareLabel)); }
     public void SelectHardware(string? id) => SelectedHardwareId = id;
     [RelayCommand] private void ClearHardwareSelection() => SelectedHardwareId = null;
-    partial void OnNavigationChanged(string value) { OnPropertyChanged(nameof(IsHardware)); OnPropertyChanged(nameof(IsOverview)); OnPropertyChanged(nameof(IsUpcoming)); OnPropertyChanged(nameof(UpcomingText)); OnPropertyChanged(nameof(IsStorage)); OnPropertyChanged(nameof(IsBenchmark)); OnPropertyChanged(nameof(IsHardwareContext)); }
+    partial void OnNavigationChanged(string value) { Thermal.Show(false); OnPropertyChanged(nameof(IsHardware)); OnPropertyChanged(nameof(IsOverview)); OnPropertyChanged(nameof(IsUpcoming)); OnPropertyChanged(nameof(UpcomingText)); OnPropertyChanged(nameof(IsStorage)); OnPropertyChanged(nameof(IsBenchmark)); OnPropertyChanged(nameof(IsHardwareContext)); }
     partial void OnCategoryChanged(string value) { RefreshRows(); RefreshInventory(); }
     partial void OnSensorTypeChanged(string value) => RefreshRows();
     partial void OnSearchChanged(string value) => RefreshRows();
@@ -235,8 +238,28 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
         finally { _active = null; IsBusy = false; }
     }
     [RelayCommand(CanExecute = nameof(CanStop))] private void Stop() => _active?.Cancel();
+    private async Task CollectThermalAsync(int interval, IProgress<DiagnosticResult> progress, CancellationToken token)
+    {
+        if (!CanStart()) { Thermal.Status = "Autorizzazione o profilo non disponibile"; return; }
+        var input = DiagnosticJson.Element(new
+        {
+            accessProfile = AccessProfile.ToString(), sensorType = "Temperature",
+            intervalMilliseconds = interval * 1000, durationSeconds = 300, maxSamples = 300 / interval
+        });
+        if (!_interaction.ConfirmMonitoring($"{Scope} Temperature per un massimo di 5 minuti, ogni {interval} s. Avviare?"))
+            return;
+        token.ThrowIfCancellationRequested();
+        var approval = _engine.ApproveMonitoring("hardware.sensors.monitor", input);
+        await RunAsync(async active =>
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(active, token);
+            progress.Report(await _engine.ExecuteAsync("hardware.sensors.monitor", input, approval, progress, linked.Token));
+        });
+    }
+
     public async Task StopAndWaitAsync()
     {
+        Thermal.Stop();
         _active?.Cancel();
         if (Storage is not null) await Storage.StopAndWaitAsync();
         if (Benchmark is not null) await Benchmark.StopAndWaitAsync();

@@ -63,3 +63,8 @@ The first iteration was not accepted after the owner's actual inspection. The cu
 ## D06.1 shared target execution
 
 The primary solution includes the diagnostic projects. Diagnostic Center and Workbench share the engine composition for inventory, storage enumeration and bounded temperature monitoring. Hub and AI retain the portable wire contracts and route requests to the repair session. See [the decision record](UNIFIED_ARCHITECTURE.md).
+
+
+## D06.3 shared thermal presentation
+
+Both native hosts reuse the schematic, thermal state, and chart. The existing diagnostic engine remains the acquisition boundary. Windows storage attribution uses the existing inventory identity and explicit Windows counter relationship. Workbench keeps progress local to its target and submits a bounded summary through the repair permit. See [Thermal Mode](THERMAL_MODE.md).

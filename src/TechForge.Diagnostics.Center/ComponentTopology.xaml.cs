@@ -13,6 +13,8 @@ public partial class ComponentTopology : UserControl
 {
     private IDiagramContext? _viewModel;
     private readonly List<(Button Button, ComponentPresentation Component, ComponentPresentation? Group)> _nodes = [];
+    private readonly List<(ComponentPresentation Component, StackPanel Overview, TextBlock Temperature)> _labels = [];
+    private readonly Dictionary<string, (CheckBox Choice, TextBlock Detail, Brush Color)> _legend = [];
     private bool _queued;
     private bool _wide;
     private const double WideThreshold = 700;
@@ -25,13 +27,13 @@ public partial class ComponentTopology : UserControl
     {
         if (_viewModel is not null) return;
         _viewModel = DataContext as IDiagramContext;
-        if (_viewModel is not null) { _viewModel.Components.CollectionChanged += OnComponentsChanged; _viewModel.PropertyChanged += OnSelectionChanged; }
+        if (_viewModel is not null) { _viewModel.Components.CollectionChanged += OnComponentsChanged; _viewModel.PropertyChanged += OnSelectionChanged; _viewModel.Thermal.PropertyChanged += ThermalChanged; }
         Rebuild();
     }
     private void Detach()
     {
-        if (_viewModel is not null) { _viewModel.Components.CollectionChanged -= OnComponentsChanged; _viewModel.PropertyChanged -= OnSelectionChanged; }
-        _viewModel = null;
+        if (_viewModel is not null) { _viewModel.Components.CollectionChanged -= OnComponentsChanged; _viewModel.PropertyChanged -= OnSelectionChanged; _viewModel.Thermal.PropertyChanged -= ThermalChanged; _viewModel.Thermal.Show(false); }
+        _viewModel = null; Legend.Children.Clear(); _legend.Clear();
     }
     private void OnComponentsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -39,10 +41,10 @@ public partial class ComponentTopology : UserControl
         Dispatcher.BeginInvoke(() => { _queued = false; if (IsLoaded) Rebuild(); }, DispatcherPriority.DataBind);
     }
     private void OnSelectionChanged(object? sender, PropertyChangedEventArgs e)
-    { if (e.PropertyName == nameof(IDiagramContext.SelectedComponent)) Highlight(); }
+    { if (e.PropertyName == nameof(IDiagramContext.SelectedComponent)) { Highlight(); RefreshThermal(); } }
     private void Rebuild()
     {
-        Board.Children.Clear(); _nodes.Clear();
+        Board.Children.Clear(); _nodes.Clear(); _labels.Clear();
         var components = _viewModel?.Components.ToArray() ?? [];
         var gpus = components.Where(c => c.Category == "Gpu").ToArray();
         var cpus = components.Where(c => c.Category == "Cpu").ToArray();
@@ -87,7 +89,7 @@ public partial class ComponentTopology : UserControl
             Place(new TextBlock { Text = "Il computer prende forma qui", FontSize = 30, Foreground = Brush("#E3EDE8"), FontWeight = FontWeights.SemiBold }, 67, 197);
             Place(new TextBlock { Text = "Rileva l’inventario per visualizzare i componenti.", FontSize = 22, Foreground = Brush("#A8C2B9") }, 67, 246);
         }
-        Highlight();
+        Highlight(); RefreshThermal();
     }
     private void AddNode(ComponentPresentation component, double x, double y, double width, double height, bool illustrated, ComponentPresentation? group = null)
     {
@@ -120,6 +122,20 @@ public partial class ComponentTopology : UserControl
             }
         }
         if (component.Category == "Memory") text.Children.Add(new TextBlock { Text = component.ModuleSummary, FontSize = 18, Foreground = Brush("#CADBD4") });
+        var overview = text;
+        text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(overview);
+        var thermal = new StackPanel { Visibility = Visibility.Collapsed };
+        var peers = group?.Modules ?? _viewModel?.Components.ToArray() ?? [];
+        bool duplicate = component.Category is "Gpu" or "Storage" &&
+            peers.Count(c => c.Category == component.Category && c.Model == component.Model) > 1;
+        string identifier = duplicate ? $"{component.Model} · {component.Id[..Math.Min(6, component.Id.Length)]}" : component.Model;
+        thermal.Children.Add(new TextBlock { Text = identifier, FontSize = group is null ? 15 : 10,
+            TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Foreground = Brush("#A8C9BB") });
+        var temperature = new TextBlock { FontSize = group is not null ? 13 : height <= 82 ? 18 : 31, FontWeight = FontWeights.SemiBold };
+        thermal.Children.Add(temperature);
+        text.Children.Add(thermal);
+        _labels.Add((component, overview, temperature));
         var state = new TextBlock { FontSize = 15, Margin = new(0, 3, 0, 0) }; state.SetBinding(TextBlock.TextProperty, new Binding(nameof(ComponentPresentation.HealthText))); state.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(ComponentPresentation.StateColor))); if (group is null && component.Category != "Motherboard") text.Children.Add(state);
         var activity = new TextBlock { FontSize = 13, Foreground = Brush("#84CBFF") };
         activity.SetBinding(TextBlock.TextProperty, new Binding(nameof(ComponentPresentation.ExecutionNotice)));
@@ -134,7 +150,7 @@ public partial class ComponentTopology : UserControl
             bool beside = component.Category is not ("Cpu" or "Memory");
             var illustration = new ComponentIllustration { Kind = group is not null ? "RamModule" : component.Illustration,
                 ModuleCount = group is null ? component.Modules.Count : 1,
-                Height = group is not null ? 34 : beside ? 70 : 76, Width = group is not null ? 55 : beside ? 85 : 185 };
+                Height = group is not null ? 21 : beside ? 70 : 76, Width = group is not null ? 55 : beside ? 85 : 185 };
             if (beside && group is null)
             {
                 var dock = new DockPanel(); illustration.Margin = new(0, 0, 18, 0); DockPanel.SetDock(illustration, Dock.Left); dock.Children.Add(illustration); dock.Children.Add(text); button.Content = dock;
@@ -147,10 +163,100 @@ public partial class ComponentTopology : UserControl
             if (_viewModel is null) return;
             _viewModel.SelectedComponent = group ?? component;
             (group ?? component).SelectedModule = group is null ? null : component;
-            Highlight();
+            Highlight(); RefreshThermal();
         };
         _nodes.Add((button, component, group)); Place(button, x, y);
     }
+    private void Overview_Click(object sender, RoutedEventArgs e) => _viewModel?.Thermal.Show(false);
+    private void Temperatures_Click(object sender, RoutedEventArgs e) => _viewModel?.Thermal.Show(true);
+    private void Stop_Click(object sender, RoutedEventArgs e) => _viewModel?.Thermal.Stop();
+    private async void Start_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.Thermal is not { } mode || Interval.SelectedItem is not ComboBoxItem { Tag: string interval }) return;
+        mode.IntervalSeconds = int.Parse(interval, System.Globalization.CultureInfo.InvariantCulture);
+        await mode.StartAsync();
+    }
+
+    private void ThermalChanged(object? sender, PropertyChangedEventArgs e) => RefreshThermal();
+
+    private void RefreshThermal()
+    {
+        if (_viewModel is null) return;
+        var mode = _viewModel.Thermal;
+        var visibility = mode.IsVisible ? Visibility.Visible : Visibility.Collapsed;
+        ThermalDetails.Visibility = ThermalStatus.Visibility = Start.Visibility = Stop.Visibility = Interval.Visibility = visibility;
+        Overview.IsEnabled = mode.IsVisible;
+        Temperatures.IsEnabled = !mode.IsVisible;
+        Start.IsEnabled = !mode.Busy && mode.Collect is not null;
+        Stop.IsEnabled = mode.Running;
+        Interval.IsEnabled = mode.CanChangeInterval && !mode.Busy;
+        ThermalStatus.Text = mode.Summary + (mode.IsRemoteEvidence ? " · osservazioni Workbench non verificate" : "");
+        var components = _viewModel.Components.SelectMany(c => c.Modules.Prepend(c)).ToArray();
+        foreach (var (component, overview, label) in _labels)
+        {
+            overview.Visibility = mode.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+            ((StackPanel)label.Parent).Visibility = visibility;
+            if (!mode.IsVisible) continue;
+            var sensors = mode.For(component, components);
+            var current = sensors.FirstOrDefault(s => mode.IsCurrent(s.Reading));
+            label.Text = current is not null ? ThermalSeries.Format(current.Reading?.Value) :
+                sensors.Any(s => s.LastSuccessful is not null) ? "N/D · precedente" : "N/D";
+            AutomationProperties.SetName(label, component.Model + " · " + label.Text);
+            label.ToolTip = current is not null ? current.Statistics.Label :
+                sensors.Count > 0 ? mode.Availability(sensors[0]) : MissingSensor(component);
+        }
+        if (!mode.IsVisible) return;
+        var selected = _viewModel.SelectedComponent;
+        selected = selected?.SelectedModule ?? selected;
+        ThermalSelection.Text = selected is null ? "Seleziona un componente per vedere i sensori associati." :
+            selected.Model + " · " + SelectionText(selected, mode, components);
+
+        var ids = mode.Series.Select(s => s.Statistics.SensorId).ToHashSet();
+        foreach (var id in _legend.Keys.Where(id => !ids.Contains(id)).ToArray())
+        {
+            Legend.Children.Remove((UIElement)_legend[id].Choice.Parent);
+            _legend.Remove(id);
+        }
+        foreach (var sensor in mode.Series)
+        {
+            var id = sensor.Statistics.SensorId;
+            if (!_legend.TryGetValue(id, out var item))
+            {
+                var choice = new CheckBox { IsChecked = _legend.Count < 4, VerticalAlignment = VerticalAlignment.Top };
+                var detail = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brush("#C6D9D4") };
+                var row = new StackPanel { Margin = new(0, 0, 0, 6) };
+                row.Children.Add(choice);
+                row.Children.Add(detail);
+                Legend.Children.Add(row);
+                var color = ThermalChart.Color(mode.Series.ToList().IndexOf(sensor));
+                choice.Foreground = color;
+                choice.Checked += (_, _) => UpdateChart(mode);
+                choice.Unchecked += (_, _) => UpdateChart(mode);
+                _legend.Add(id, item = (choice, detail, color));
+            }
+            var owner = components.FirstOrDefault(c => mode.For(c, components).Contains(sensor));
+            item.Choice.Content = $"{sensor.Statistics.Label} · {owner?.Model ?? "componente non associato"} · {id[..Math.Min(id.Length, 8)]}";
+            item.Detail.Text = $"{ThermalSeries.Format(mode.IsCurrent(sensor.Reading) ? sensor.Reading?.Value : null)} · " +
+                $"{mode.Availability(sensor)} · {sensor.Range}\n{sensor.Reading?.Source} · " +
+                $"Ultima lettura: {ThermalSeries.Format(sensor.LastSuccessful?.Value)} · {sensor.LastSuccessful?.Timestamp.ToLocalTime().ToString("HH:mm:ss") ?? "N/D"}";
+        }
+        UpdateChart(mode);
+    }
+
+    private void UpdateChart(ThermalMode mode) => History.Show(mode.Series
+        .Where(s => _legend.TryGetValue(s.Statistics.SensorId, out var item) && item.Choice.IsChecked == true)
+        .Select(s => (s, _legend[s.Statistics.SensorId].Color)).ToArray(), mode.IntervalSeconds);
+
+    private static string SelectionText(ComponentPresentation selected, ThermalMode mode, ComponentPresentation[] components)
+    {
+        var sensors = mode.For(selected, components);
+        return sensors.Count == 0 ? MissingSensor(selected) : string.Join("\n", sensors.Select(s =>
+            $"{s.Statistics.Label} · {ThermalSeries.Format(mode.IsCurrent(s.Reading) ? s.Reading?.Value : null)} · {mode.Availability(s)} · {s.Range} · {s.Reading?.Source} · {s.LastSuccessful?.Timestamp.ToLocalTime():HH:mm:ss}"));
+    }
+
+    private static string MissingSensor(ComponentPresentation component) =>
+        component.Category is "Gpu" or "Storage" ? "N/D · nessun sensore associato" : "N/D · sensore non supportato";
+
     private void Highlight()
     {
         foreach (var (button, component, group) in _nodes)

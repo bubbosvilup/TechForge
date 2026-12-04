@@ -18,7 +18,7 @@ Inventory adapters cannot map every reported GPU to a sensor device. Unmatched r
 
 ## Later modes
 
-The diagram collection, component IDs and selection contract can also serve a thermal label layer. D06.3 still needs provider-qualified mapping and history. The sequence view can project operation progress independently of finding severity, and a future procedure can supply step status and actions without replacing the schematic or bypassing the engine.
+The sequence view can project operation progress independently of finding severity, and a future procedure can supply step status and actions without replacing the schematic or bypassing the engine.
 
 ## Synthetic previews
 
@@ -38,3 +38,6 @@ Set `TECHFORGE_SYNTHETIC_PREVIEWS` to an isolated output directory and run the v
 The [home acceptance checklist](HOME_ACCEPTANCE.md) includes branch retrieval, Release build and test commands, launch commands, and privilege guidance.
 
 On an authorized test computer, open Diagnostic Center and verify it starts idle. Run **Analizza**, navigate the schematic by keyboard, and select each physical RAM module and each disk. Compare volume associations and usage with the Windows inventory. Review a disk action and cancel it before approval, then perform an explicitly authorized test. Confirm the panel distinguishes reported health, incomplete evidence and previous findings. Pair Workbench on the repair computer, repeat the selection checks, and verify that disconnect and inventory refresh invalidate the previous execution selection. Check the sizes and scaling settings used on the actual displays. Physical monitor, real device and provider acceptance remain pending.
+
+
+D06.3 adds thermal labels, source-qualified contextual readings, and history directly below the schematic, as described in [Thermal Mode](THERMAL_MODE.md).

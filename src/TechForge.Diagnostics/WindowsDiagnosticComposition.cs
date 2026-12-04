@@ -8,7 +8,7 @@ public sealed record WindowsDiagnosticComposition(DiagnosticEngine Engine, Bench
         var storage = new StorageWorkspace(discovery, discovery, new WindowsStorageProtocolReader(discovery));
         var sensors = new SensorBackendRouter(HardwareBackendCatalog.Create(
             new WindowsSystemSensorBackend(new WindowsSystemSensorApi()),
-            new WindowsStorageTemperatureBackend(new WindowsStorageTemperatureApi()),
+            new WindowsStorageTemperatureBackend(new WindowsStorageTemperatureApi(storage)),
             new NvidiaSensorBackend(new NvmlTelemetryFactory())));
         var benchmarks = new BenchmarkWorkspace(storage);
         var engine = new DiagnosticEngine(new([

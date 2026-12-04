@@ -9,12 +9,16 @@ namespace TechForge.Workbench;
 internal sealed class SharedDiagnosticCollector(DiagnosticEngine engine, IDiagnosticCollector supplementary) : IDiagnosticCollector, IPermitDiagnosticCollector
 {
     private (Guid Case, Guid Session, Guid Snapshot, Dictionary<Guid, (string Interface, string NativeStatus)> Disks)? inventory;
+
     public DiagnosticPrivilege GetExecutionPrivilege() => supplementary.GetExecutionPrivilege();
 
     public Task<JsonElement> CollectAsync(string capability, CancellationToken token) =>
         ExecuteAsync(DiagnosticRegistry.Available.Single(x => x.Id == capability), null, token);
 
-    public async Task<JsonElement> CollectAsync(DiagnosticPermit permit, CancellationToken token)
+    public Task<JsonElement> CollectAsync(DiagnosticPermit permit, CancellationToken token) =>
+        CollectAsync(permit, null, token);
+
+    internal async Task<JsonElement> CollectAsync(DiagnosticPermit permit, IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress, CancellationToken token)
     {
         var operation = DiagnosticRegistry.Require(permit.Operation);
         var component = permit.Operation.Component;
@@ -31,7 +35,7 @@ internal sealed class SharedDiagnosticCollector(DiagnosticEngine engine, IDiagno
                 disk.Interface == "SATA" && GetExecutionPrivilege() != DiagnosticPrivilege.Elevated
                     ? "SMART ATA richiede privilegi amministrativi. È disponibile la lettura Windows." : null;
         }
-        var output = await ExecuteAsync(operation, component, token, directUnavailable);
+        var output = await ExecuteAsync(operation, component, token, directUnavailable, thermalProgress);
         if (operation.Id == "storage" && output.TryGetProperty("PhysicalDisks", out var disks))
             inventory = (permit.CaseId, permit.SessionId,
                 Guid.Parse(output.GetProperty("Acquisition")[0].GetProperty("ExecutionId").GetString()!),
@@ -41,19 +45,21 @@ internal sealed class SharedDiagnosticCollector(DiagnosticEngine engine, IDiagno
     }
 
     private async Task<JsonElement> ExecuteAsync(DiagnosticCapability operation, DiagnosticComponentReference? component, CancellationToken token,
-        string? directUnavailable = null)
+        string? directUnavailable = null, IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null)
     {
         if (operation.EngineOperationId == operation.Id && component is null)
             return await supplementary.CollectAsync(operation.Id, token);
 
         var monitoring = operation.SideEffects == "BoundedMonitoring";
         var parameters = monitoring
-            ? DiagnosticJson.Element(new { sensorType = "Temperature", durationSeconds = 5, maxSamples = 5 })
+            ? DiagnosticJson.Element(new { accessProfile = "Standard", sensorType = "Temperature", intervalMilliseconds = 1000, durationSeconds = 5, maxSamples = 5 })
             : component is null ? DiagnosticRunner.Empty : DiagnosticJson.Element(new { diskId = component.ComponentId.ToString("D") });
         // The runner reaches this adapter only after the Workbench has approved the exact wire operation.
         var engineOperation = directUnavailable is null ? operation.EngineOperationId : "storage.inspect";
         var grant = monitoring || engineOperation == "storage.smart.read" ? engine.ApproveOperation(engineOperation, parameters) : null;
-        var result = await engine.ExecuteAsync(engineOperation, parameters, grant, cancellationToken: token);
+        var progress = monitoring ? thermalProgress : null;
+        var result = await engine.ExecuteAsync(engineOperation, parameters, grant, progress, token);
+        progress?.Report(result);
         token.ThrowIfCancellationRequested();
         if (result.State is not (CompletionState.Completed or CompletionState.Partial))
             return DiagnosticRunner.Empty;
