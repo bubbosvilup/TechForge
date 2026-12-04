@@ -53,6 +53,7 @@ public sealed class VisualAcceptanceTests
                     await SaveCommandPreviews(window);
                     await SaveWorkflowPreviews(window);
                     await SavePreparationPreviews(window);
+                    await SaveNotebookPreviews(window);
                     var settings = new MonitoringSettingsWindow(vm); settings.Show(); settings.UpdateLayout(); settings.Close();
                     await vm.InventoryCommand.ExecuteAsync(null); Assert.Equal(7, vm.Components.Count); Assert.Equal(4, vm.Components.Single(c => c.Category == "Memory").Modules.Count);
                     await vm.SnapshotCommand.ExecuteAsync(null);
@@ -286,6 +287,68 @@ public sealed class VisualAcceptanceTests
         SensorReading Reading(ComponentPresentation component, double value) => new(Guid.NewGuid().ToString(),
             component.Id, component.Category, "Temperature", "Sensore " + component.Title, "°C", value,
             MeasurementAvailability.Available, now, "Fixture sintetica");
+    }
+
+    private static async Task SaveNotebookPreviews(Window owner)
+    {
+        var fixture = new TechForge.Workbench.WorkflowWindow { Owner = owner };
+        fixture.SelectNotebook();
+        fixture.Show();
+        try
+        {
+            const string title = "DATI SINTETICI · Velocizzazione notebook";
+            const string plan = "1. Conferma target e sintomo\n2. Inventario e riscontri storage\n" +
+                "3. Istantanea iniziale aggregata\n4. DISM e SFC di sola verifica\n" +
+                "5. Revisione avvio e alimentazione\n6. Istantanea finale e confronto.\n\n" +
+                "Riparazioni e modifiche automatiche bloccate.";
+            var states = new (string Name, string Label, string Details)[]
+            {
+                ("configuration", "Configura procedura", plan),
+                ("plan", "Piano · Target sintetico", plan),
+                ("baseline", "Misura iniziale · istantanea", "CPU 20% · RAM disponibile 512 MiB · alimentatore dichiarato."),
+                ("critical-storage", "Sospesa per sicurezza", "Criticità storage riportata. Proteggere i dati e rivedere il disco prima di ulteriori operazioni."),
+                ("integrity", "Verifica integrità Windows · simulazione", "CheckHealth in corso. L’approvazione non autorizza riparazioni."),
+                ("cleanup", "Anteprima pulizia · simulazione", "File temporaneo del tool: 512 B stimati. File bloccati, sconosciuti o collegati esclusi."),
+                ("startup", "Revisione avvio · simulazione", "Applicazione sintetica · editore non verificato · impatto N/D. Nessuna disattivazione."),
+                ("repair-approval", "Revisione riparazione richiesta", "Danno riparabile riportato. Riparazione nativa bloccata; nessun consenso operativo raccolto."),
+                ("interrupted", "Interrotta · esito incerto", "Consultare il checkpoint e le evidenze prima di proseguire. Nessuna ripetizione automatica."),
+                ("comparison", "Prima/dopo · istantanee sintetiche", "CPU: 20 → 10% · Δ −10 punti. RAM: 512 → 768 MiB · Δ +256 MiB. Le differenze non provano la causa."),
+                ("noncomparable", "Confronto incompleto", "Prima con alimentatore, dopo a batteria. Differenza N/D."),
+                ("summary", "Sintesi · verifiche manuali rimanenti", "Controlli registrati. Riparazioni, pulizia e configurazioni non eseguite dal workflow.")
+            };
+            foreach (var (name, label, details) in states)
+            {
+                fixture.ShowMeasurementConditions(name == "baseline");
+                fixture.ShowState(title, label, details, name == "configuration");
+                await Save(fixture, "notebook-" + name);
+            }
+            fixture.ShowState(title, "Configura procedura", plan, true);
+            fixture.AddAction("Salva e avvia procedura", () => Task.CompletedTask, _ => { });
+            foreach (var (width, height) in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
+            {
+                var content = (UIElement)fixture.Content;
+                fixture.Content = null;
+                var surface = new Grid { Background = new SolidColorBrush(Color.FromRgb(18, 27, 38)) };
+                var frame = new Border { Width = 660, Height = 520, Background = fixture.Background,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = content };
+                frame.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.WhiteSmoke);
+                surface.Children.Add(frame);
+                surface.Measure(new Size(width, height));
+                surface.Arrange(new Rect(0, 0, width, height));
+                surface.UpdateLayout();
+                Assert.InRange(frame.ActualWidth, 650, width);
+                var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(surface);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                Directory.CreateDirectory(PreviewRoot);
+                using var output = File.Create(Path.Combine(PreviewRoot, $"notebook-layout-{width}x{height}.png"));
+                encoder.Save(output);
+                frame.Child = null;
+                fixture.Content = content;
+            }
+        }
+        finally { fixture.Close(); }
     }
 
     private static async Task SavePreparationPreviews(Window owner)

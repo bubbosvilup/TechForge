@@ -8,3 +8,7 @@ Production activation would require a separately authorized reboot operation, a 
 
 
 M09.2 adds manual pending-reboot checkpoints to PC preparation. Unknown or pending reboot status pauses the procedure until the technician rechecks it. The M09.1 registrar and reboot boundary are still synthetic only. [New PC preparation](NEW_PC_PREPARATION.md)
+
+## M09.3 notebook optimization
+
+Notebook optimization pauses for pending or unverified reboot before final measurement. Recovery remains synthetic-only for reboot and automatic production resume is unavailable.

@@ -18,3 +18,7 @@ The procedure produces a scoped summary of completed, skipped, failed or unknown
 **Preparazione PC nuovo** is available in M09.2 with existing authorized diagnostics and manual checkpoints. Automatic updates, installations, browser changes and reboot remain gated. See [New PC preparation](NEW_PC_PREPARATION.md).
 
 **Velocizzazione notebook** will need a baseline, storage protection, typed repair prerequisites, reversible configuration choices, explicit cleanup scope, media-appropriate storage operations and before/after verification. It must preserve security protections and accessibility. No M09 repair operation is enabled by this catalogue.
+
+## M09.3 notebook optimization
+
+`notebook-optimization` v1 registers Velocizzazione notebook. Options generate the same plan on resume, including mandatory disk review and an optional paired baseline. See [Notebook optimization](NOTEBOOK_OPTIMIZATION.md).

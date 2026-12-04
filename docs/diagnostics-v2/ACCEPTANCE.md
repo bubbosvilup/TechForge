@@ -115,3 +115,7 @@ M09.1 physical acceptance remains pending. Exercise restart recovery, target and
 
 
 M09.2 native update, software installation and reboot acceptance remains pending. [Physical acceptance checklist](../NEW_PC_PREPARATION.md#acceptance-checklist-on-an-authorized-lab-target)
+
+## M09.3 notebook optimization
+
+M09.3 synthetic states and desktop layouts are in [notebook-previews](notebook-previews/). Physical and final visual acceptance require the lab gates in the [Alpha acceptance plan](../ALPHA_ACCEPTANCE_PLAN.md).

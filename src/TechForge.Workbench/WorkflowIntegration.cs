@@ -49,7 +49,14 @@ public partial class MainWindow
             window.Show();
             await closed.Task;
 
-            WorkflowOptions Options() => window.IsPreparation
+            WorkflowOptions Options() => window.IsNotebook
+                ? new(Notebook: new(window.NotebookBaselines.IsChecked == true, window.NotebookIntegrity.IsChecked == true,
+                    window.NotebookIntegrity.IsChecked == true && window.NotebookRepair.IsChecked == true,
+                    window.NotebookFilesystem.IsChecked == true, window.NotebookCleanup.IsChecked == true,
+                    window.NotebookOptimize.IsChecked == true, window.NotebookStartup.IsChecked == true,
+                    window.NotebookVisual.IsChecked == true, window.NotebookPower.IsChecked == true,
+                    window.NotebookSlow.IsChecked == true))
+                : window.IsPreparation
                 ? new(Preparation: new(window.Updates.IsChecked == true, window.Drivers.IsChecked == true,
                     window.Reboot.IsChecked == true, window.Chrome.IsChecked == true, window.Reader.IsChecked == true,
                     window.Chrome.IsChecked == true && window.DefaultBrowser.IsChecked == true,
@@ -82,6 +89,12 @@ public partial class MainWindow
                     (state is null ? "" : "\n\n" + string.Join("\n", state.Receipts.Select(receipt =>
                         $"{receipt.AtUtc.ToLocalTime():dd/MM HH:mm} · {receipt.StepId} · {ReceiptLabel(receipt.State)} · {receipt.Reason}" +
                         (receipt.EvidenceId is { } evidence ? $" · Evidenza {evidence:D}" : ""))));
+                if (state?.Options.Notebook is { } notebook)
+                    details += (notebook.ReportedSlow ? "\n\nSintomo riferito: lentezza." : "\n\nSintomo non classificato.") +
+                        "\n" + DescribeNotebookComparison(state);
+                if (plan.Id == NotebookOptimization.Id)
+                    details += "\n\nInventario e revisione storage obbligatori. Rivedi separatamente le evidenze SMART/NVMe disponibili nel caso. Riparazioni, pulizia e modifiche rimangono bloccate.";
+                window.ShowMeasurementConditions(!workflowActive && workflow.Next is { } next && NotebookOptimization.IsBaseline(next));
                 window.ShowState(plan.Label, state is null ? "Piano · seleziona i passi facoltativi" :
                     $"{WorkflowLabel(state.State)} · {state.Position}/{plan.Steps.Count}\n{workflow.Next?.Label}\n{state.Reason}", details, state is null);
 
@@ -103,8 +116,27 @@ public partial class MainWindow
                     if (creatingNext) Action("Torna al registro precedente", () => { creatingNext = false; Render(); return Task.CompletedTask; });
                     return;
                 }
+                if (state.Options.Notebook is not null &&
+                    state.State is (WorkflowState.Ready or WorkflowState.WaitingAuthorization or WorkflowState.WaitingOperator) &&
+                    workflow.Next?.Id is not ("confirm" or "inventory" or "storage") && HasWorkflowStorageWarning())
+                {
+                    Action("Concludi per criticità storage", async () =>
+                    {
+                        CheckScope();
+                        await workflow.StopNotebookForStorageAsync(session!.Id);
+                        Render();
+                    });
+                    return;
+                }
                 switch (state.State)
                 {
+                    case WorkflowState.WaitingOperator when workflow.Next is { Kind: WorkflowStepKind.ManualOptimization } optimization:
+                        if (optimization.Operation != "notebook.repair.review")
+                            Action(optimization.Operation == "notebook.reboot.review" ? "Dichiara nessun riavvio pendente" : "Registra revisione manuale", async () =>
+                            { CheckScope(); await workflow.RecordManualOptimizationAsync(session!.Id, reportedDone: true); Render(); });
+                        Action(optimization.Operation == "notebook.reboot.review" ? "Sospendi per verifica" : "Registra esito e azioni rimanenti", async () =>
+                        { CheckScope(); await workflow.RecordManualOptimizationAsync(session!.Id, reportedDone: false); Render(); });
+                        break;
                     case WorkflowState.WaitingOperator when workflow.Next is { Kind: WorkflowStepKind.ManualPreparation } manual:
                         if (manual.Operation != "prep.install.office" || state.Options.Preparation?.OfficeConfigurationReviewed == true)
                             Action(manual.Operation == "prep.update.pending-reboot" ? "Dichiara nessun riavvio pendente" : "Registra dichiarazione del tecnico", async () =>
@@ -170,6 +202,10 @@ public partial class MainWindow
                     model.Status = "Sincronizza prima i risultati diagnostici in attesa.";
                     return;
                 }
+                var measurementConditions = new NotebookConditions((NotebookPower)window.MeasurementPower.SelectedIndex,
+                    window.SameConditions.IsChecked == true);
+                window.MeasurementPower.SelectedIndex = 0;
+                window.SameConditions.IsChecked = false;
                 workflowActive = true;
                 pauseWorkflow = cancelWorkflow = false;
                 using var lifetime = new CancellationTokenSource();
@@ -182,6 +218,11 @@ public partial class MainWindow
                         workflow.Next is { Kind: WorkflowStepKind.RegisteredOperation } step)
                     {
                         CheckScope();
+                        if (state.Options.Notebook is not null && step.Id is not ("inventory" or "storage") && HasWorkflowStorageWarning())
+                        {
+                            await workflow.StopNotebookForStorageAsync(session!.Id);
+                            break;
+                        }
                         if (step.Operation?.StartsWith("windows.", StringComparison.Ordinal) == true &&
                             (!CanRunWindowsCommands() || HasWorkflowStorageWarning()))
                         {
@@ -207,12 +248,14 @@ public partial class MainWindow
                             bool saved = current?.Messages.Any(m => m.Id == result.PermitId &&
                                 m.Source == $"Workbench:{session?.Id}" && m.ContentType == MessageContentType.DiagnosticResult) == true;
                             await workflow.RecordResultAsync(result, saved,
-                                saved ? DescribeWorkflowEvidence(step.Operation, result) : "Risultato non confermato nel caso Hub.");
+                                saved ? DescribeWorkflowEvidence(step.Operation, result) : "Risultato non confermato nel caso Hub.",
+                                notebookConditions: NotebookOptimization.IsBaseline(step) ? measurementConditions : null);
                         }
                         else if (workflow.Current?.State == WorkflowState.Running)
                             await workflow.RestoreAsync(scope);
                         Render();
-                        if (result is null || result.State != DiagnosticExecutionState.Completed || pauseWorkflow) break;
+                        if (result is null || result.State != DiagnosticExecutionState.Completed || pauseWorkflow ||
+                            workflow.Next is { } upcoming && NotebookOptimization.IsBaseline(upcoming)) break;
                     }
 
                     if (cancelWorkflow && workflow.Current?.State is WorkflowState.Ready or WorkflowState.WaitingAuthorization or WorkflowState.Unknown)
@@ -287,6 +330,7 @@ public partial class MainWindow
             "Osservazioni Workbench non verificate. Riferimenti alle evidenze: " +
             string.Join(", ", state.Receipts.Select(x => x.EvidenceId).OfType<Guid>().Distinct()) +
             "\nRegistro: " + string.Join("; ", state.Receipts.Select(r => $"{r.StepId}: {ReceiptLabel(r.State)} ({r.Reason})"));
+        if (state.Options.Notebook is not null) text += "\n" + DescribeNotebookComparison(state);
         if (MessageBox.Show(owner, text, "Salvare il riepilogo nel caso Hub?", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return Task.CompletedTask;
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{state.Id:D}|{state.Revision}"));
@@ -296,6 +340,27 @@ public partial class MainWindow
             await hub.SendAsync(new Guid(hash.AsSpan(0, 16)), text, token);
             Refresh(await hub.CaseAsync(token));
         });
+    }
+
+    private static string DescribeNotebookComparison(WorkflowCheckpoint state)
+    {
+        var before = state.Receipts.FirstOrDefault(x => x.StepId == NotebookOptimization.FirstBaseline)?.Baseline;
+        var after = state.Receipts.FirstOrDefault(x => x.StepId == NotebookOptimization.LastBaseline)?.Baseline;
+        var comparison = NotebookPerformance.Compare(before, after);
+        string MetricLabel(BaselineMetric metric) => metric switch
+        {
+            BaselineMetric.CpuPercent => "CPU",
+            BaselineMetric.AvailableMemoryMiB => "RAM disponibile",
+            BaselineMetric.CommitPercent => "Memoria impegnata",
+            _ => "Attività dischi"
+        };
+        string Value(double? number) => number?.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("it-IT")) ?? "N/D";
+        string Metrics(BaselineDifference metric) =>
+            $"{MetricLabel(metric.Metric)} ({metric.Unit}): {Value(metric.Before)} → {Value(metric.After)}" +
+            (metric.Absolute is null ? " · differenza N/D" : $" · Δ {Value(metric.Absolute)}" +
+                (metric.RelativePercent is { } relative ? $" ({Value(relative)}%)" : ""));
+        return $"Prima/dopo · contatori aggregati Windows · letture non verificate\n{comparison.Limitation}\n" +
+            string.Join("\n", comparison.Metrics.Select(Metrics));
     }
 
     private static string ReceiptLabel(WorkflowStepState state) => state switch

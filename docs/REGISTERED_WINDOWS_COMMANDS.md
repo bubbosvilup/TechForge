@@ -16,3 +16,7 @@ The enabled commands inspect the currently running Windows installation. They ca
 
 
 M09.2 does not register update, installer or reboot targets in the executable diagnostic catalogue. [Preparation catalogue](NEW_PC_PREPARATION.md)
+
+## M09.3 notebook optimization
+
+Notebook optimization reuses Windows DISM CheckHealth and optionally ScanHealth and SFC VerifyOnly. Its aggregate performance snapshot is a read-only diagnostic ID. Native repair, CHKDSK and volume optimization remain blocked in the notebook workflow. See [support matrix](NOTEBOOK_OPTIMIZATION.md).

@@ -28,12 +28,18 @@ internal sealed class WindowsDiagnostics(IWindowsDiagnosticSource source, TimePr
         finally { worker.Release(); }
     }, token);
 
+    private static readonly WindowsDiagnosticQuery[] Aggregates =
+    [
+        new("CPU", "Win32_PerfFormattedData_PerfOS_Processor", "PercentProcessorTime", "Name='_Total'"),
+        new("Memory", "Win32_PerfFormattedData_PerfOS_Memory", "AvailableMBytes,PercentCommittedBytesInUse"),
+        new("Disk", "Win32_PerfFormattedData_PerfDisk_PhysicalDisk", "DiskBytesPersec,CurrentDiskQueueLength", "Name='_Total'")
+    ];
+
     private WindowsDiagnosticQuery[] Queries(string id) => id switch
     {
+        DiagnosticRegistry.PerformanceSnapshot => Aggregates,
         "performance" => [
-            new("CPU", "Win32_PerfFormattedData_PerfOS_Processor", "PercentProcessorTime", "Name='_Total'"),
-            new("Memory", "Win32_PerfFormattedData_PerfOS_Memory", "AvailableMBytes,PercentCommittedBytesInUse"),
-            new("Disk", "Win32_PerfFormattedData_PerfDisk_PhysicalDisk", "DiskBytesPersec,CurrentDiskQueueLength", "Name='_Total'"),
+            .. Aggregates,
             new("Processes", "Win32_PerfFormattedData_PerfProc_Process", "Name,PercentProcessorTime,WorkingSetPrivate",
                 "Name <> '_Total' AND Name <> 'Idle' AND (PercentProcessorTime >= 5 OR WorkingSetPrivate >= 268435456)")],
         "battery" => [

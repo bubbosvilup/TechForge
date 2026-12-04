@@ -39,3 +39,7 @@ See [synthetic workflow previews](diagnostics-v2/workflow-previews) and [verific
 
 
 M09.2 retains one current journal per scope and archives explicitly replaced, resolved terminal journals. See [New PC preparation](NEW_PC_PREPARATION.md).
+
+## M09.3 notebook optimization
+
+M09.3 uses the same durable engine for notebook optimization. The journal stores scoped typed baseline receipts and manual evidence and retains unknown outcomes after interruption. See [Notebook optimization](NOTEBOOK_OPTIMIZATION.md).

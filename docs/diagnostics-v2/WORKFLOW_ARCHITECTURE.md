@@ -16,3 +16,7 @@ M09 supplies fixed registered Windows diagnostics and exact local review. Durabl
 
 
 M09.1 implements the first persisted Workbench workflow and a test-only reboot boundary. Native update, installation, repair and reboot activation remain separate milestones. [Workflow Engine](../WORKFLOW_ENGINE.md)
+
+## M09.3 notebook optimization
+
+M09.3 adds deterministic notebook options, manual reviews and typed before/after receipts to the shared workflow. See [Performance snapshots](../PERFORMANCE_BASELINE.md).

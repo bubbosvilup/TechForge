@@ -34,3 +34,7 @@ See [synthetic previews](diagnostics-v2/command-previews) and the [verification 
 
 
 M09.2 continues to reuse inventory and CheckHealth on the existing permit path. Update, application, browser and reboot actions have no production command transport. [New PC preparation](NEW_PC_PREPARATION.md)
+
+## M09.3 notebook optimization
+
+M09.3 reuses exact local approval and existing dispatch. Its typed manual stages have no process-launch adapter. See [Notebook support matrix](NOTEBOOK_OPTIMIZATION.md).

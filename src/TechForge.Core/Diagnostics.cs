@@ -62,6 +62,7 @@ public sealed record DiagnosticSubmission(Guid PermitId, DateTimeOffset StartedA
 
 public static class DiagnosticRegistry
 {
+    public const string PerformanceSnapshot = "performance.snapshot";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static IReadOnlyList<DiagnosticCapability> BlockedRepairs { get; } = Array.AsReadOnly<DiagnosticCapability>(
     [
@@ -79,6 +80,7 @@ public static class DiagnosticRegistry
     [
         new("system", "Sistema, CPU, memoria, scheda madre, BIOS e grafica"),
         new("storage", "Dischi, partizioni, volumi e stato riportato da Windows"),
+        new(PerformanceSnapshot, "Istantanea aggregata CPU, memoria e dischi senza elenco processi"),
         new("performance", "Carico CPU, memoria, dischi e processi"),
         new("battery", "Carica, capacità di progetto e capacità a piena carica"),
         new("events", "Metadati degli errori di sistema delle ultime 24 ore"),
@@ -141,6 +143,29 @@ public static class DiagnosticRegistry
                     fields.Any(f => f.Name.Length is < 1 or > 64 || f.Value.ValueKind != JsonValueKind.String ||
                         f.Value.GetString()!.Length > 256))
                     throw new ArgumentException("Campi diagnostici non validi.");
+            }
+        }
+        if (capability.Id == PerformanceSnapshot)
+        {
+            foreach (var table in tables)
+            {
+                string[] allowed = table.Name switch
+                {
+                    "CPU" => ["PercentProcessorTime"],
+                    "Memory" => ["AvailableMBytes", "PercentCommittedBytesInUse"],
+                    "Disk" => ["DiskBytesPersec", "CurrentDiskQueueLength"],
+                    _ => []
+                };
+                if (allowed.Length == 0 || table.Value.GetArrayLength() > 1)
+                    throw new ArgumentException("Contatori aggregati non validi.");
+                foreach (var row in table.Value.EnumerateArray())
+                    if (row.EnumerateObject().Any(field =>
+                        field.Name == "Availability"
+                            ? field.Value.GetString() != "Non disponibile tramite Windows" || row.EnumerateObject().Count() != 1
+                            : !allowed.Contains(field.Name) || field.Value.GetString() != "Non disponibile" &&
+                              !ulong.TryParse(field.Value.GetString(), System.Globalization.NumberStyles.None,
+                                  System.Globalization.CultureInfo.InvariantCulture, out _)))
+                        throw new ArgumentException("Valori dei contatori aggregati non validi.");
             }
         }
         if (capability.Command is not null && tables.Length > 0)

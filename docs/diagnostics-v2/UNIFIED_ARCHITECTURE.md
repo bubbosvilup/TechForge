@@ -52,3 +52,7 @@ M09.1 adds a Core durable workflow coordinator and an atomic local journal in Wo
 
 
 The M09.2 preparation catalogue composes registered diagnostics and durable manual checkpoints without a second execution registry or installer runner. [New PC preparation](../NEW_PC_PREPARATION.md)
+
+## M09.3 notebook optimization
+
+Workbench shares the durable notebook plan, receipt model and aggregate diagnostic contract. Windows collection reuses the bounded WMI source. See [Notebook optimization](../NOTEBOOK_OPTIMIZATION.md).

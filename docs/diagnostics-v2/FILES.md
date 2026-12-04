@@ -185,3 +185,7 @@ M09.1 adds DurableWorkflow.cs in Core, FileWorkflowCheckpointStore.cs, WorkflowT
 
 
 M09.2 adds NewPcPreparation.cs and PreparationProviderContracts.cs in Core, NewPcPreparationTests.cs, catalogue integration in the durable workflow and Workbench, and [the preparation documentation](../NEW_PC_PREPARATION.md).
+
+## M09.3 notebook optimization
+
+M09.3 adds `NotebookOptimization.cs`, `NotebookOptimizationSafety.cs` and `NotebookPerformance.cs` in Core, `NotebookOptimizationTests.cs` in Core tests and 16 PNGs under `notebook-previews/`. Existing Workbench window, integration, Windows diagnostic source, durable engine, diagnostic registry and visual fixture are extended.

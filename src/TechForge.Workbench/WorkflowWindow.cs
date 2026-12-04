@@ -13,7 +13,25 @@ internal sealed class WorkflowWindow : Window
     private readonly StackPanel _configuration = new();
     private readonly WrapPanel _preflight = new();
     private readonly WrapPanel _preparation = new();
-    private readonly ComboBox _catalogue = new() { ItemsSource = new[] { "Verifica preliminare Windows", "Preparazione PC nuovo" }, SelectedIndex = 0 };
+    private readonly WrapPanel _notebook = new();
+    private readonly WrapPanel _conditions = new() { Visibility = Visibility.Collapsed };
+    public bool IsNotebook => _catalogue.SelectedIndex == 2;
+    public CheckBox NotebookBaselines { get; } = Choice("Misure iniziali e finali", true);
+    public CheckBox NotebookIntegrity { get; } = Choice("Integrità Windows", true);
+    public CheckBox NotebookRepair { get; } = Choice("Valuta riparazioni", false);
+    public CheckBox NotebookFilesystem { get; } = Choice("Controllo filesystem", false);
+    public CheckBox NotebookCleanup { get; } = Choice("Rivedi pulizia temporanei", false);
+    public CheckBox NotebookOptimize { get; } = Choice("Valuta ottimizzazione unità", false);
+    public CheckBox NotebookStartup { get; } = Choice("Rivedi programmi all’avvio", true);
+    public CheckBox NotebookVisual { get; } = Choice("Rivedi effetti grafici", false);
+    public CheckBox NotebookPower { get; } = Choice("Rivedi modalità energetica", true);
+    public CheckBox NotebookSlow { get; } = Choice("Lentezza riferita", true);
+    public CheckBox SameConditions { get; } = Choice("Stessa sessione Windows e carico a riposo, senza attività in corso", false);
+    public ComboBox MeasurementPower { get; } = new()
+    {
+        ItemsSource = new[] { "Alimentazione non nota", "Alimentatore", "Batteria" }, SelectedIndex = 0
+    };
+    private readonly ComboBox _catalogue = new() { ItemsSource = new[] { "Verifica preliminare Windows", "Preparazione PC nuovo", "Velocizzazione notebook" }, SelectedIndex = 0 };
     public bool IsPreparation => _catalogue.SelectedIndex == 1;
     public CheckBox Updates { get; } = Choice("Aggiornamenti Windows", true);
     public CheckBox Drivers { get; } = Choice("Verifica driver", true);
@@ -66,7 +84,21 @@ internal sealed class WorkflowWindow : Window
         foreach (var item in new UIElement[] { Chrome, Reader, DefaultBrowser, Office, OfficeReviewed }) software.Children.Add(item);
         _preparation.Children.Add(software);
         _configuration.Children.Add(_preparation);
+        var notebookChoices = new[] { NotebookSlow, NotebookBaselines, NotebookIntegrity, NotebookRepair,
+            NotebookFilesystem, NotebookCleanup, NotebookOptimize, NotebookStartup, NotebookVisual, NotebookPower };
+        foreach (var choice in notebookChoices)
+        {
+            _notebook.Children.Add(choice);
+            choice.Checked += (_, _) => ConfigurationChanged?.Invoke();
+            choice.Unchecked += (_, _) => ConfigurationChanged?.Invoke();
+        }
+        _configuration.Children.Add(_notebook);
         top.Children.Add(_configuration);
+        _conditions.Children.Add(MeasurementPower);
+        SameConditions.ToolTip = "Conferma anche avvio recente, attività di aggiornamento e condizioni termiche comparabili.";
+        _conditions.Children.Add(SameConditions);
+        System.Windows.Automation.AutomationProperties.SetName(MeasurementPower, "Alimentazione durante la misura");
+        top.Children.Add(_conditions);
         _catalogue.SelectionChanged += (_, _) => ConfigurationChanged?.Invoke();
         Office.SelectionChanged += (_, _) => ConfigurationChanged?.Invoke();
         UpdateCycles.SelectionChanged += (_, _) => ConfigurationChanged?.Invoke();
@@ -89,13 +121,18 @@ internal sealed class WorkflowWindow : Window
         _status.Text = status;
         _details.Text = details;
         _configuration.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
-        _preflight.Visibility = IsPreparation ? Visibility.Collapsed : Visibility.Visible;
+        _preflight.Visibility = IsPreparation || IsNotebook ? Visibility.Collapsed : Visibility.Visible;
+        _notebook.Visibility = IsNotebook ? Visibility.Visible : Visibility.Collapsed;
+        NotebookRepair.IsEnabled = NotebookIntegrity.IsChecked == true;
         _preparation.Visibility = IsPreparation ? Visibility.Visible : Visibility.Collapsed;
         DefaultBrowser.IsEnabled = Chrome.IsChecked == true;
         OfficeReviewed.Visibility = Office.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         UpdateCycles.IsEnabled = Updates.IsChecked == true;
         _actions.Children.Clear();
     }
+
+    internal void ShowMeasurementConditions(bool visible) => _conditions.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    internal void SelectNotebook() => _catalogue.SelectedIndex = 2;
 
     internal void SelectPreparation() => _catalogue.SelectedIndex = 1;
 
