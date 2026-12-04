@@ -36,3 +36,6 @@ On an authorized target, pair an elevated Workbench to the matching Hub, review 
 The development milestone uses fake reboot services, isolated journals, loopback Hub tests and synthetic WPF rendering. Production reboot and native execution acceptance remain pending.
 
 See [synthetic workflow previews](diagnostics-v2/workflow-previews) and [verification](diagnostics-v2/VERIFICATION.md#m091-persistent-workflow-engine).
+
+
+M09.2 retains one current journal per scope and archives explicitly replaced, resolved terminal journals. See [New PC preparation](NEW_PC_PREPARATION.md).

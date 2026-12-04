@@ -13,8 +13,8 @@
 
 The procedure produces a scoped summary of completed, skipped, failed or unknown operations. It does not perform repair. Workbench can omit an optional step without substituting evidence. Blocked commands and custom commands remain unavailable.
 
-## Planned definitions
+## Preparation and planned definitions
 
-**Preparazione PC nuovo** will need reviewed update and installation operations, explicit bounded reboot cycles, supported default-browser settings, approved Chrome and Acrobat Reader installation, legitimately licensed Office or Word or LibreOffice, and verification of installed applications. None of those operations is enabled here.
+**Preparazione PC nuovo** is available in M09.2 with existing authorized diagnostics and manual checkpoints. Automatic updates, installations, browser changes and reboot remain gated. See [New PC preparation](NEW_PC_PREPARATION.md).
 
 **Velocizzazione notebook** will need a baseline, storage protection, typed repair prerequisites, reversible configuration choices, explicit cleanup scope, media-appropriate storage operations and before/after verification. It must preserve security protections and accessibility. No M09 repair operation is enabled by this catalogue.

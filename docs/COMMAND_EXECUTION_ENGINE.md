@@ -31,3 +31,6 @@ M09.1 can reuse typed operations and actor consent boundaries. A future durable 
 On a separately authorized x64 Windows repair target, pair to the matching Hub and verify the prerequisite on a standard user launch. Verify visibility and review from an operator-approved elevated Workbench. Start with CheckHealth. Compare exact arguments, logs, output encoding, exit behavior and case evidence against an independently authorized procedure. Repeat for ScanHealth and VerifyOnly only under an appropriate lab maintenance window. Exercise declined, expired and revoked approvals, a second repair case and device session, cancellation and loss of connection. Verify unknown outcomes, no command replay, result review and subsequent outgoing AI review. Check keyboard operation and DPI on the actual target. No physical command acceptance was performed in development.
 
 See [synthetic previews](diagnostics-v2/command-previews) and the [verification record](diagnostics-v2/VERIFICATION.md#m09-controlled-command-execution-engine).
+
+
+M09.2 continues to reuse inventory and CheckHealth on the existing permit path. Update, application, browser and reboot actions have no production command transport. [New PC preparation](NEW_PC_PREPARATION.md)

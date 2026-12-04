@@ -13,3 +13,6 @@ The enabled commands inspect the currently running Windows installation. They ca
 - [Microsoft DISM package servicing reference](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-operating-system-package-servicing-command-line-options?view=windows-11)
 - [Microsoft Repair a Windows Image](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/repair-a-windows-image?view=windows-11)
 - [Microsoft SFC reference](https://learn.microsoft.com/windows-server/administration/windows-commands/sfc)
+
+
+M09.2 does not register update, installer or reboot targets in the executable diagnostic catalogue. [Preparation catalogue](NEW_PC_PREPARATION.md)

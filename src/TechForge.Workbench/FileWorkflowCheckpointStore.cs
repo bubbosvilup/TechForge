@@ -28,14 +28,29 @@ internal sealed class FileWorkflowCheckpointStore(string root) : IWorkflowCheckp
         var path = PathFor(checkpoint.Scope);
         await using var writeLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var previous = await LoadAsync(checkpoint.Scope, token);
-        if (previous?.Revision != expectedRevision || previous is not null &&
+        bool newRun = previous is not null && previous.Id != checkpoint.Id && NewPcPreparation.CanReplace(previous) &&
+            previous.Scope == checkpoint.Scope && checkpoint.Position == 0 && checkpoint.Intent is null;
+        if (previous?.Revision != expectedRevision || previous is not null && !newRun &&
             (previous.Id != checkpoint.Id || previous.Scope != checkpoint.Scope || previous.Options != checkpoint.Options ||
              previous.DefinitionId != checkpoint.DefinitionId || previous.DefinitionVersion != checkpoint.DefinitionVersion ||
              previous.DefinitionFingerprint != checkpoint.DefinitionFingerprint) ||
             checkpoint.Revision != (expectedRevision ?? -1) + 1)
             throw new InvalidOperationException("Checkpoint aggiornato da un’altra istanza. Riaprire la procedura.");
 
-        var content = JsonSerializer.SerializeToUtf8Bytes(checkpoint);
+        if (newRun)
+        {
+            var archive = path + "." + previous!.Id.ToString("N") + ".archived";
+            var previousBytes = JsonSerializer.SerializeToUtf8Bytes(previous);
+            if (!File.Exists(archive)) await WriteAtomicAsync(archive, previousBytes, overwrite: false, token);
+            else if (new FileInfo(archive).Length != previousBytes.Length ||
+                !(await File.ReadAllBytesAsync(archive, token)).AsSpan().SequenceEqual(previousBytes))
+                throw new InvalidDataException("Archivio procedura non coerente. Registro corrente conservato.");
+        }
+        await WriteAtomicAsync(path, JsonSerializer.SerializeToUtf8Bytes(checkpoint), overwrite: true, token);
+    }
+
+    private static async Task WriteAtomicAsync(string path, byte[] content, bool overwrite, CancellationToken token)
+    {
         if (content.Length > MaximumBytes) throw new InvalidDataException("Checkpoint oltre il limite.");
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -47,7 +62,7 @@ internal sealed class FileWorkflowCheckpointStore(string root) : IWorkflowCheckp
                 file.Flush(flushToDisk: true);
             }
             token.ThrowIfCancellationRequested();
-            File.Move(temporary, path, overwrite: true);
+            File.Move(temporary, path, overwrite);
         }
         finally
         {

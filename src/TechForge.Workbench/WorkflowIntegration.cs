@@ -35,10 +35,8 @@ public partial class MainWindow
             lease = new FileStream(Path.Combine(root, "workflow-active.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             var workflow = new DurableWorkflow(new FileWorkflowCheckpointStore(root));
             await workflow.RestoreAsync(scope);
-            window.Scan.Checked += (_, _) => Render();
-            window.Scan.Unchecked += (_, _) => Render();
-            window.Verify.Checked += (_, _) => Render();
-            window.Verify.Unchecked += (_, _) => Render();
+            bool creatingNext = false;
+            window.ConfigurationChanged += Render;
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closing += (_, args) =>
             {
@@ -51,7 +49,14 @@ public partial class MainWindow
             window.Show();
             await closed.Task;
 
-            WorkflowOptions Options() => new(window.Scan.IsChecked == true, window.Verify.IsChecked == true);
+            WorkflowOptions Options() => window.IsPreparation
+                ? new(Preparation: new(window.Updates.IsChecked == true, window.Drivers.IsChecked == true,
+                    window.Reboot.IsChecked == true, window.Chrome.IsChecked == true, window.Reader.IsChecked == true,
+                    window.Chrome.IsChecked == true && window.DefaultBrowser.IsChecked == true,
+                    (PreparationOffice)window.Office.SelectedIndex,
+                    window.Office.SelectedIndex == 2 && window.OfficeReviewed.IsChecked == true,
+                    window.UpdateCycles.SelectedIndex + 1))
+                : new(window.Scan.IsChecked == true, window.Verify.IsChecked == true);
             void Error(Exception ex)
             {
                 model.Status = $"Procedura non disponibile ({ex.GetType().Name}). Riaprire per rileggere il checkpoint.";
@@ -65,12 +70,15 @@ public partial class MainWindow
             }
             void Render()
             {
-                var state = workflow.Current;
-                var plan = workflow.Plan(state?.Options ?? Options());
+                var state = creatingNext ? null : workflow.Current;
+                var options = state?.Options ?? Options();
+                var plan = workflow.Plan(options);
                 string details = $"Caso {scope.CaseId:D} · Target locale {scope.TargetId:D}\n" +
                     string.Join("\n", plan.Steps.Select((step, index) =>
                         $"{index + 1}. {step.Label}" + (step.Optional ? " · facoltativo" : ""))) +
-                    "\n\nOperazioni Windows: richiedono privilegi amministrativi e conferma per ciascun comando. Possono scrivere log. Riavvio non previsto." +
+                    (plan.Id == NewPcPreparation.Id ? "\n\nAggiornamenti e installazioni richiedono connettività e verifica manuale. Provider automatici bloccati. Il riavvio richiede consenso a parte." : "") +
+                    (options.Preparation is { Updates: true } prep ? $" Budget previsto: {prep.MaximumUpdateCycles} cicli aggiornamenti." : "") +
+                    "\n\nOperazioni Windows: richiedono privilegi amministrativi e conferma per ciascun comando. Possono scrivere log." +
                     (state is null ? "" : "\n\n" + string.Join("\n", state.Receipts.Select(receipt =>
                         $"{receipt.AtUtc.ToLocalTime():dd/MM HH:mm} · {receipt.StepId} · {ReceiptLabel(receipt.State)} · {receipt.Reason}" +
                         (receipt.EvidenceId is { } evidence ? $" · Evidenza {evidence:D}" : ""))));
@@ -85,13 +93,43 @@ public partial class MainWindow
                 }
                 if (state is null)
                 {
-                    Action("Salva e avvia procedura", async () => { CheckScope(); await workflow.StartAsync(scope, Options()); Render(); });
+                    Action("Salva e avvia procedura", async () =>
+                    {
+                        CheckScope();
+                        await workflow.StartAsync(scope, Options(), replaceCompletedRun: creatingNext ? workflow.Current?.Id : null);
+                        creatingNext = false;
+                        Render();
+                    });
+                    if (creatingNext) Action("Torna al registro precedente", () => { creatingNext = false; Render(); return Task.CompletedTask; });
                     return;
                 }
                 switch (state.State)
                 {
+                    case WorkflowState.WaitingOperator when workflow.Next is { Kind: WorkflowStepKind.ManualPreparation } manual:
+                        if (manual.Operation != "prep.install.office" || state.Options.Preparation?.OfficeConfigurationReviewed == true)
+                            Action(manual.Operation == "prep.update.pending-reboot" ? "Dichiara nessun riavvio pendente" : "Registra dichiarazione del tecnico", async () =>
+                            {
+                                CheckScope();
+                                await workflow.RecordManualPreparationAsync(session!.Id, reportedDone: true);
+                                Render();
+                            });
+                        Action(manual.Operation == "prep.update.pending-reboot" ? "Sospendi per riavvio o verifica" : "Lascia intervento da completare", async () =>
+                        {
+                            CheckScope();
+                            await workflow.RecordManualPreparationAsync(session!.Id, reportedDone: false);
+                            Render();
+                        });
+                        break;
                     case WorkflowState.WaitingOperator:
-                        Action("Confermo l’installazione", async () => { CheckScope(); await workflow.ConfirmOperatorAsync(session!.Id); Render(); });
+                        Action(workflow.Next?.Id == "storage-review" ? "Conferma spazio e riscontri" : "Confermo il controllo manuale", async () =>
+                        { CheckScope(); await workflow.ConfirmOperatorAsync(session!.Id); Render(); });
+                        if (workflow.Next?.Id == "storage-review")
+                            Action("Blocca: spazio o riscontri non idonei", async () =>
+                            {
+                                CheckScope();
+                                await workflow.MarkUnavailableAsync(session!.Id, "Spazio o evidenze storage insufficienti, dichiarati dal tecnico.");
+                                Render();
+                            });
                         break;
                     case WorkflowState.Ready:
                     case WorkflowState.WaitingAuthorization:
@@ -115,8 +153,10 @@ public partial class MainWindow
                         });
                         break;
                 }
-                if (state.State is not (WorkflowState.Completed or WorkflowState.Incomplete or WorkflowState.Cancelled))
+                if (state.State is not (WorkflowState.Completed or WorkflowState.Incomplete or WorkflowState.Cancelled or WorkflowState.ManualRemaining or WorkflowState.Failed))
                     Action("Annulla procedura", async () => { CheckScope(); await workflow.CancelAsync(); Render(); });
+                if (NewPcPreparation.CanReplace(state))
+                    Action("Nuova procedura", () => { creatingNext = true; Render(); return Task.CompletedTask; });
                 Action("Rivedi riepilogo per Hub", () => PublishWorkflowAsync(scope, state, window));
             }
 
@@ -167,7 +207,7 @@ public partial class MainWindow
                             bool saved = current?.Messages.Any(m => m.Id == result.PermitId &&
                                 m.Source == $"Workbench:{session?.Id}" && m.ContentType == MessageContentType.DiagnosticResult) == true;
                             await workflow.RecordResultAsync(result, saved,
-                                saved ? "Osservazione Workbench non verificata." : "Risultato non confermato nel caso Hub.");
+                                saved ? DescribeWorkflowEvidence(step.Operation, result) : "Risultato non confermato nel caso Hub.");
                         }
                         else if (workflow.Current?.State == WorkflowState.Running)
                             await workflow.RestoreAsync(scope);
@@ -206,6 +246,26 @@ public partial class MainWindow
         }
     }
 
+    private static string DescribeWorkflowEvidence(string? operation, DiagnosticSubmission result)
+    {
+        const string prefix = "Osservazione Workbench non verificata.";
+        if (operation == "drivers" && result.Output.TryGetProperty("DeviceErrors", out var devices))
+        {
+            if (devices.EnumerateArray().Any(row => row.TryGetProperty("Availability", out _)))
+                return prefix + " Verifica dispositivi non disponibile.";
+            var errors = devices.EnumerateArray().Count(row => row.TryGetProperty("ConfigManagerErrorCode", out _));
+            return prefix + $" Dispositivi con errore riportati: {errors}. Copertura limitata.";
+        }
+        if (operation == "system" && result.Output.TryGetProperty("Components", out var components))
+        {
+            foreach (var row in components.EnumerateArray())
+                if (row.TryGetProperty("Windows version", out var version) && version.GetString() is { } reported &&
+                    reported.Length <= 32 && reported.All(c => char.IsAsciiDigit(c) || c == '.'))
+                    return prefix + " Versione Windows riportata: " + reported + ".";
+        }
+        return prefix;
+    }
+
     private bool HasWorkflowStorageWarning() =>
         diagram.Components.Any(c => c.IsStorage && c.Health == TechForge.Diagnostics.Center.ComponentHealth.Critical) ||
         current?.Messages.LastOrDefault(m => m.Source == $"Workbench:{session?.Id}" &&
@@ -226,7 +286,7 @@ public partial class MainWindow
             $"Target {scope.TargetId:D} · Caso {scope.CaseId:D}\nStato {WorkflowLabel(state.State)} · Passi registrati {state.Position}\n{state.Reason}\n" +
             "Osservazioni Workbench non verificate. Riferimenti alle evidenze: " +
             string.Join(", ", state.Receipts.Select(x => x.EvidenceId).OfType<Guid>().Distinct()) +
-            "\nRegistro: " + string.Join("; ", state.Receipts.Select(r => $"{r.StepId}: {ReceiptLabel(r.State)}"));
+            "\nRegistro: " + string.Join("; ", state.Receipts.Select(r => $"{r.StepId}: {ReceiptLabel(r.State)} ({r.Reason})"));
         if (MessageBox.Show(owner, text, "Salvare il riepilogo nel caso Hub?", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return Task.CompletedTask;
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{state.Id:D}|{state.Revision}"));
@@ -246,6 +306,8 @@ public partial class MainWindow
         WorkflowStepState.Skipped => "Saltato",
         WorkflowStepState.Failed => "Non riuscito",
         WorkflowStepState.Unavailable => "Non disponibile",
+        WorkflowStepState.ManualPending => "Intervento manuale da completare",
+        WorkflowStepState.ManualConfirmed => "Dichiarato dal tecnico · da verificare",
         WorkflowStepState.OperatorConfirmed => "Confermato dal tecnico",
         _ => "Esito incerto"
     };
@@ -261,6 +323,8 @@ public partial class MainWindow
         WorkflowState.WaitingResume => "Ripresa disponibile",
         WorkflowState.Unknown => "Interrotta · esito incerto",
         WorkflowState.Completed => "Completata entro lo scopo verificato",
+        WorkflowState.Failed => "Non riuscita",
+        WorkflowState.ManualRemaining => "Completata con verifiche manuali rimanenti",
         WorkflowState.Incomplete => "Completata con copertura incompleta",
         WorkflowState.Cancelled => "Annullata",
         _ => "Pianificata"

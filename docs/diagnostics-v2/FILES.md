@@ -182,3 +182,6 @@ M09 adds WindowsCommandExecution.cs, CommandIntegration.cs and CommandOutputWind
 
 
 M09.1 adds DurableWorkflow.cs in Core, FileWorkflowCheckpointStore.cs, WorkflowTargetIdentity.cs, WorkflowWindow.cs and WorkflowIntegration.cs in Workbench, DurableWorkflowTests.cs, a loopback Hub summary test and synthetic workflow previews. [Workflow documentation](../WORKFLOW_ENGINE.md)
+
+
+M09.2 adds NewPcPreparation.cs and PreparationProviderContracts.cs in Core, NewPcPreparationTests.cs, catalogue integration in the durable workflow and Workbench, and [the preparation documentation](../NEW_PC_PREPARATION.md).

@@ -112,3 +112,6 @@ M09 physical acceptance remains pending. Use the separate authorized repair targ
 
 
 M09.1 physical acceptance remains pending. Exercise restart recovery, target and case binding and resume on a separate authorized target. [Workflow acceptance](../WORKFLOW_ENGINE.md#acceptance)
+
+
+M09.2 native update, software installation and reboot acceptance remains pending. [Physical acceptance checklist](../NEW_PC_PREPARATION.md#acceptance-checklist-on-an-authorized-lab-target)

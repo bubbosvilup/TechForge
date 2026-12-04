@@ -52,6 +52,7 @@ public sealed class VisualAcceptanceTests
                     await Save(window, "empty");
                     await SaveCommandPreviews(window);
                     await SaveWorkflowPreviews(window);
+                    await SavePreparationPreviews(window);
                     var settings = new MonitoringSettingsWindow(vm); settings.Show(); settings.UpdateLayout(); settings.Close();
                     await vm.InventoryCommand.ExecuteAsync(null); Assert.Equal(7, vm.Components.Count); Assert.Equal(4, vm.Components.Single(c => c.Category == "Memory").Modules.Count);
                     await vm.SnapshotCommand.ExecuteAsync(null);
@@ -285,6 +286,66 @@ public sealed class VisualAcceptanceTests
         SensorReading Reading(ComponentPresentation component, double value) => new(Guid.NewGuid().ToString(),
             component.Id, component.Category, "Temperature", "Sensore " + component.Title, "°C", value,
             MeasurementAvailability.Available, now, "Fixture sintetica");
+    }
+
+    private static async Task SavePreparationPreviews(Window owner)
+    {
+        var fixture = new TechForge.Workbench.WorkflowWindow { Owner = owner };
+        fixture.SelectPreparation();
+        fixture.Show();
+        try
+        {
+            const string title = "DATI SINTETICI · Preparazione PC nuovo";
+            const string plan = "1. Conferma target e alimentazione\n2. Inventario e riscontri storage\n" +
+                "3. DISM CheckHealth e verifica dispositivi\n4. Windows Update e riavvio, con revisione separata\n" +
+                "5. Chrome, Acrobat Reader e LibreOffice\n6. Browser predefinito e checklist\n\n" +
+                "Aggiornamenti, installazioni e riavvio automatici bloccati in produzione.";
+            var states = new (string Name, string Label, string Details)[]
+            {
+                ("configuration", "Configura procedura", plan),
+                ("plan", "Piano · Target sintetico", plan),
+                ("discovery", "Ricerca aggiornamenti · simulazione", "Un aggiornamento di sicurezza sintetico disponibile. Driver e anteprime esclusi."),
+                ("update-progress", "Installazione aggiornamenti · simulazione", "Progresso indeterminato. In attesa dell’esito e della verifica."),
+                ("software-progress", "Installazione Chrome · simulazione", "Identità di pacchetto controllata. Verifica registrazione in attesa."),
+                ("reboot-approval", "Riavvio richiesto · consenso separato", "Nessun riavvio automatico. I passi successivi restano sospesi."),
+                ("resume", "Checkpoint salvato · Ripresa esplicita", "Serve lo stesso target, lo stesso caso e un nuovo permesso."),
+                ("office", "In attesa di intervento · Office", "Licenza e configurazione da verificare. Attivazione non verificata."),
+                ("browser", "In attesa di intervento · Browser", "Impostazioni → App → App predefinite → Google Chrome."),
+                ("summary-completed", "Riepilogo completato · esito simulato", "Controlli registrati. Installazioni verificate soltanto dal provider sintetico."),
+                ("summary-incomplete", "Riepilogo · verifiche manuali rimanenti", "Riscontri storage revisionati. Chrome dichiarato dal tecnico. Windows Update e browser da verificare.")
+            };
+            foreach (var (name, label, details) in states)
+            {
+                fixture.ShowState(title, label, details, name == "configuration");
+                await Save(fixture, "new-pc-" + name);
+            }
+            fixture.ShowState(title, "Configura procedura", plan, true);
+            fixture.AddAction("Salva e avvia procedura", () => Task.CompletedTask, _ => { });
+            foreach (var (width, height) in new[] { (1280,720), (1920,1080), (2560,1440), (3440,1440) })
+            {
+                var content = (UIElement)fixture.Content;
+                fixture.Content = null;
+                var surface = new Grid { Background = new SolidColorBrush(Color.FromRgb(18, 27, 38)) };
+                var frame = new Border { Width = 660, Height = 520, Background = fixture.Background,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = content };
+                frame.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.WhiteSmoke);
+                surface.Children.Add(frame);
+                surface.Measure(new Size(width, height));
+                surface.Arrange(new Rect(0, 0, width, height));
+                surface.UpdateLayout();
+                Assert.InRange(frame.ActualWidth, 650, width);
+                var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(surface);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                Directory.CreateDirectory(PreviewRoot);
+                using var output = File.Create(Path.Combine(PreviewRoot, $"new-pc-layout-{width}x{height}.png"));
+                encoder.Save(output);
+                frame.Child = null;
+                fixture.Content = content;
+            }
+        }
+        finally { fixture.Close(); }
     }
 
     private static async Task SaveWorkflowPreviews(Window owner)

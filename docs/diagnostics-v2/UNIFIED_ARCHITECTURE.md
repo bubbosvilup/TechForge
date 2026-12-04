@@ -49,3 +49,6 @@ M09 adds three versioned Windows diagnostic commands to the existing repair regi
 
 
 M09.1 adds a Core durable workflow coordinator and an atomic local journal in Workbench. Existing Hub repair permits and evidence persistence remain authoritative. [Workflow Engine](../WORKFLOW_ENGINE.md)
+
+
+The M09.2 preparation catalogue composes registered diagnostics and durable manual checkpoints without a second execution registry or installer runner. [New PC preparation](../NEW_PC_PREPARATION.md)

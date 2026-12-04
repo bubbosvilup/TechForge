@@ -227,3 +227,20 @@ Starting worktree was clean. HEAD and the live origin ref for feature/command-ex
 Tests used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced due to profile context. The intermittent Hub pairing I/O failure did not reproduce. An initial restore rejected a redundant ProtectedData package reference, which was removed because the target framework already supplies it. With the NuGet vulnerability feed unreachable, cached dependencies were restored using NuGetAudit=false for that invocation only. No package or project audit setting was changed. Release builds then used --no-restore.
 
 Twelve new tests cover deterministic planning, durable reopen, unknown intent, fresh and expired authorization, case and target isolation, stale revisions and definitions, critical storage, leftover checkpoint drafts, fake reboot recovery/expiry and case-scoped reviewed Hub summaries. Fifteen synthetic WPF previews cover the requested states and four layout sizes. The previews use the actual WorkflowWindow controls with synthetic state and do not render a live Workbench repair session. No production application, native diagnostic command, actual reboot, scheduled task or live AI was used. The production DPAPI target marker and physical restart are part of the pending [acceptance procedure](../WORKFLOW_ENGINE.md#acceptance).
+
+
+## M09.2 New PC preparation
+
+Starting worktree was clean. HEAD and the live origin ref for feature/workflow-engine both resolved to 65d1fb17a095d36cda2f2cea28006a1d46059af8. M09.2 changes are uncommitted on feature/new-pc-preparation.
+
+| Check | Result |
+| --- | --- |
+| Main solution, Release | Build succeeded, zero warnings and errors |
+| Diagnostics solution, Release | Build succeeded, zero warnings and errors |
+| Independent diagnostics tests | 247 of 247 passed |
+| Main solution tests | 247 of 247 diagnostics and 192 of 193 application tests passed |
+| Unique total | 439 of 440 passed |
+
+Tests used session-scoped DOTNET_ROLL_FORWARD=Major. The existing DpapiProtectsConfigurationBytesOnWindows failure reproduced due to the Windows profile context. The intermittent Hub pairing I/O failure did not reproduce. Normal NuGet audit restore was attempted and failed with NU1900 because the NuGet service index was unavailable in this environment. Cached packages were restored once with NuGetAudit=false and subsequent Release builds used --no-restore. No audit or package setting was changed in the repository.
+
+Twelve new cases exercise deterministic options and exclusive Office selection, production gates, prepared-case recovery, reboot hold and manual resume, insufficient storage, lease/archival compatibility, distinct failed state, readiness rejection, approved update identity and revision, partial/reboot-needed results, cycle limits, exact software identity and independent installation verification using fake providers. Existing M09.1 reboot and repair-session tests also ran. The [fifteen labelled previews](new-pc-previews) show synthetic procedure controls and simulated operation states, including configuration at the four requested resolutions. No production application, real storage or hardware acquisition, native diagnostic command, Windows Update action, installation, reboot, registration or live AI was used. [Physical acceptance checklist](../NEW_PC_PREPARATION.md#acceptance-checklist-on-an-authorized-lab-target)

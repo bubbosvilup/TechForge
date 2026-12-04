@@ -1,10 +1,10 @@
 namespace TechForge.Core;
 
-public enum WorkflowStepKind { Operator, RegisteredOperation, Reboot }
-public enum WorkflowState { Planned, Ready, WaitingAuthorization, Running, Paused, WaitingOperator, WaitingReboot, WaitingResume, Unknown, Completed, Incomplete, Cancelled }
-public enum WorkflowStepState { Completed, Incomplete, Skipped, Failed, Unavailable, SafetyStopped, Unknown, OperatorConfirmed }
+public enum WorkflowStepKind { Operator, RegisteredOperation, Reboot, ManualPreparation }
+public enum WorkflowState { Planned, Ready, WaitingAuthorization, Running, Paused, WaitingOperator, WaitingReboot, WaitingResume, Unknown, Completed, Incomplete, Cancelled, ManualRemaining, Failed }
+public enum WorkflowStepState { Completed, Incomplete, Skipped, Failed, Unavailable, SafetyStopped, Unknown, OperatorConfirmed, ManualConfirmed, ManualPending }
 public sealed record WorkflowScope(Guid TargetId, Guid CaseId, string Authority);
-public sealed record WorkflowOptions(bool ScanHealth = false, bool VerifyFiles = false);
+public sealed record WorkflowOptions(bool ScanHealth = false, bool VerifyFiles = false, PreparationOptions? Preparation = null);
 public sealed record WorkflowStep(string Id, string Label, WorkflowStepKind Kind, string? Operation = null, bool Optional = false);
 public sealed record WorkflowPlan(string Id, int Version, string Label, IReadOnlyList<WorkflowStep> Steps);
 public sealed record WorkflowReceipt(string StepId, Guid AttemptId, WorkflowStepState State, DateTimeOffset AtUtc,
@@ -41,6 +41,7 @@ public static class WorkflowCatalogue
 
     public static WorkflowPlan Plan(WorkflowOptions options)
     {
+        if (options.Preparation is { } preparation) return NewPcPreparation.Plan(preparation);
         var steps = new List<WorkflowStep>
         {
             new("confirm", "Conferma l’installazione Windows del target", WorkflowStepKind.Operator),
@@ -84,10 +85,12 @@ public sealed class DurableWorkflow
         foreach (var step in plan.Steps)
         {
             if (string.IsNullOrWhiteSpace(step.Id) || !Enum.IsDefined(step.Kind) ||
-                step.Kind != WorkflowStepKind.RegisteredOperation && step.Operation is not null)
+                step.Kind is not (WorkflowStepKind.RegisteredOperation or WorkflowStepKind.ManualPreparation) && step.Operation is not null)
                 throw new InvalidDataException("Passo procedura non valido.");
             if (step.Kind == WorkflowStepKind.RegisteredOperation)
                 Resolve(step);
+            if (step.Kind == WorkflowStepKind.ManualPreparation)
+                NewPcPreparation.Require(step.Operation);
         }
         return plan;
     }
@@ -101,7 +104,7 @@ public sealed class DurableWorkflow
         return new(operation.Id, operation.Version, System.Text.Json.JsonSerializer.SerializeToElement(new { }));
     }
 
-    public WorkflowStep? Next => Current is { } state && state.State is not (WorkflowState.Completed or WorkflowState.Incomplete or WorkflowState.Cancelled)
+    public WorkflowStep? Next => Current is { } state && state.State is not (WorkflowState.Completed or WorkflowState.Incomplete or WorkflowState.Cancelled or WorkflowState.ManualRemaining or WorkflowState.Failed)
         ? Plan(state.Options).Steps.ElementAtOrDefault(state.Position) : null;
 
     public Task RestoreAsync(WorkflowScope scope, CancellationToken token = default) => Serialized(async () =>
@@ -116,17 +119,20 @@ public sealed class DurableWorkflow
             await CommitAsync(restored with { State = WorkflowState.Paused, Reason = "Riapertura: serve una nuova autorizzazione." }, token);
     }, token);
 
-    public Task StartAsync(WorkflowScope scope, WorkflowOptions options, CancellationToken token = default) => Serialized(async () =>
+    public Task StartAsync(WorkflowScope scope, WorkflowOptions options, CancellationToken token = default, Guid? replaceCompletedRun = null) => Serialized(async () =>
     {
         if (scope.CaseId == Guid.Empty || scope.TargetId == Guid.Empty || string.IsNullOrWhiteSpace(scope.Authority))
             throw new InvalidOperationException("Destinazione non valida.");
         var plan = Plan(options);
         var existing = await _store.LoadAsync(scope, token);
         // Keep a single durable journal per case on this target. Do not silently overwrite it.
-        if (existing is not null) throw new InvalidOperationException("Procedura già presente per questo caso.");
-        var checkpoint = new WorkflowCheckpoint(Guid.NewGuid(), scope, plan.Id, plan.Version, options, Fingerprint(plan), 0, 0,
+        if (existing is not null && (replaceCompletedRun != existing.Id || !NewPcPreparation.CanReplace(existing)) ||
+            existing is null && replaceCompletedRun is not null)
+            throw new InvalidOperationException("Procedura esistente: completare o rivedere il registro prima di crearne un altro.");
+        if (existing is not null) Validate(existing, scope);
+        var checkpoint = new WorkflowCheckpoint(Guid.NewGuid(), scope, plan.Id, plan.Version, options, Fingerprint(plan), (existing?.Revision ?? -1) + 1, 0,
             StateFor(plan.Steps[0]), [], null, null, null, "", _clock.GetUtcNow());
-        await _store.SaveAsync(checkpoint, null, token);
+        await _store.SaveAsync(checkpoint, existing?.Revision, token);
         Current = checkpoint;
     }, token);
 
@@ -185,6 +191,28 @@ public sealed class DurableWorkflow
             "Conferma del tecnico; verifica indipendente assente.", Guid.NewGuid(), null, session, token);
     }, token);
 
+    public Task RecordManualPreparationAsync(Guid session, bool reportedDone, CancellationToken token = default) => Serialized(async () =>
+    {
+        var state = Require(WorkflowState.WaitingOperator);
+        if (session == Guid.Empty || Next is not { Kind: WorkflowStepKind.ManualPreparation } step)
+            throw new InvalidOperationException("Intervento manuale non disponibile.");
+        var definition = NewPcPreparation.Require(step.Operation);
+        if (definition.Kind == PreparationOperationKind.PendingReboot && !reportedDone)
+        {
+            await CommitAsync(state with { State = WorkflowState.Paused,
+                Reason = "Riavvio pendente o non verificato. Ricontrollare prima dei passi successivi." }, token);
+            return;
+        }
+        if (definition.Kind == PreparationOperationKind.OfficeDeployment &&
+            state.Options.Preparation?.OfficeConfigurationReviewed != true && reportedDone)
+            throw new InvalidOperationException("Serve una configurazione Office approvata; nessuna attivazione verificata.");
+        await AdvanceAsync(state, reportedDone ? WorkflowStepState.ManualConfirmed : WorkflowStepState.ManualPending,
+            reportedDone ? definition.Kind == PreparationOperationKind.PendingReboot
+                ? "Il tecnico dichiara che non risultano riavvii pendenti; verifica indipendente assente."
+                : "Dichiarato dal tecnico; verifica indipendente assente." : "Intervento o verifica manuale da completare.",
+            Guid.NewGuid(), null, session, token);
+    }, token);
+
     public Task SkipAsync(Guid session, string reason, CancellationToken token = default) => Serialized(async () =>
     {
         var state = Require(WorkflowState.Ready, WorkflowState.WaitingAuthorization, WorkflowState.Unknown);
@@ -204,8 +232,10 @@ public sealed class DurableWorkflow
 
     public Task MarkUnavailableAsync(Guid session, string reason, CancellationToken token = default) => Serialized(async () =>
     {
-        var state = Require(WorkflowState.Ready, WorkflowState.WaitingAuthorization);
-        if (session == Guid.Empty || Next?.Kind != WorkflowStepKind.RegisteredOperation || string.IsNullOrWhiteSpace(reason))
+        var state = Require(WorkflowState.Ready, WorkflowState.WaitingAuthorization, WorkflowState.WaitingOperator);
+        if (session == Guid.Empty || Next is not { } step ||
+            step.Kind != WorkflowStepKind.RegisteredOperation && step.Id != "storage-review" ||
+            string.IsNullOrWhiteSpace(reason))
             throw new InvalidOperationException("Passo non disponibile.");
         await AdvanceAsync(state, WorkflowStepState.Unavailable, reason, Guid.NewGuid(), null, session, token);
     }, token);
@@ -269,12 +299,15 @@ public sealed class DurableWorkflow
         var receipts = state.Receipts.Append(new(plan.Steps[state.Position].Id, attempt, outcome,
             _clock.GetUtcNow(), reason, evidence, session)).ToArray();
         int position = state.Position + 1;
-        var next = outcome == WorkflowStepState.SafetyStopped ||
+        var next = plan.Id == NewPcPreparation.Id && !plan.Steps[state.Position].Optional && outcome == WorkflowStepState.Failed
+            ? WorkflowState.Failed
+            : outcome == WorkflowStepState.SafetyStopped ||
             !plan.Steps[state.Position].Optional && outcome is (WorkflowStepState.Failed or WorkflowStepState.Unavailable)
             ? WorkflowState.Incomplete
             : position == plan.Steps.Count
-            ? receipts.Any(r => r.State is not (WorkflowStepState.Completed or WorkflowStepState.OperatorConfirmed))
-                ? WorkflowState.Incomplete : WorkflowState.Completed
+            ? receipts.Any(r => r.State is not (WorkflowStepState.Completed or WorkflowStepState.OperatorConfirmed or WorkflowStepState.ManualConfirmed or WorkflowStepState.ManualPending))
+                ? WorkflowState.Incomplete : receipts.Any(r => r.State is WorkflowStepState.ManualConfirmed or WorkflowStepState.ManualPending)
+                    ? WorkflowState.ManualRemaining : WorkflowState.Completed
             : waitingResume ? WorkflowState.WaitingResume : StateFor(plan.Steps[position]);
         await CommitAsync(state with { State = next, Position = position, Receipts = receipts,
             Intent = null, RebootMarker = null, RebootDeadline = null, Reason = reason }, token);
@@ -291,7 +324,7 @@ public sealed class DurableWorkflow
 
     private static WorkflowState StateFor(WorkflowStep step) => step.Kind switch
     {
-        WorkflowStepKind.Operator => WorkflowState.WaitingOperator,
+        WorkflowStepKind.Operator or WorkflowStepKind.ManualPreparation => WorkflowState.WaitingOperator,
         WorkflowStepKind.Reboot => WorkflowState.WaitingReboot,
         _ => WorkflowState.Ready
     };
@@ -324,7 +357,7 @@ public sealed class DurableWorkflow
             state.State is WorkflowState.Running or WorkflowState.Unknown && state.Intent is null ||
             !state.Receipts.Where(r => r.State != WorkflowStepState.Unknown).Take(state.Position).Select(r => r.StepId)
                 .SequenceEqual(plan.Steps.Take(state.Position).Select(s => s.Id)) ||
-            state.Position == plan.Steps.Count && state.State is not (WorkflowState.Completed or WorkflowState.Incomplete or WorkflowState.Cancelled))
+            state.Position == plan.Steps.Count && state.State is not (WorkflowState.Completed or WorkflowState.Incomplete or WorkflowState.Cancelled or WorkflowState.ManualRemaining or WorkflowState.Failed))
             throw new InvalidDataException("Checkpoint procedura incompatibile.");
     }
 }
