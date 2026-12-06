@@ -1,5 +1,7 @@
 # Diagnostic subsystem file manifest — D04
 
+> Historical checkpoint inventories follow. Branch names, file counts and isolation statements describe their original checkpoints, not the current repository. Diagnostics and their tests now also belong to the root `TechForge.slnx`; use `git ls-files` for the current inventory. See [repository consolidation](../REPOSITORY_MAINTENANCE.md).
+
 All files were new additions during D01–D04 implementation. At the owner's explicit request, this checkpoint is committed/pushed to feature/diagnostics-v2 and development is paused. Changes stay inside the four diagnostic directories; root solution, Hub, AI, Mobile, Workbench and existing App are untouched. No merge is performed. Original locks and attribution materials are retained.
 
 D04 added: BenchmarkContracts.cs, BenchmarkTools.cs, DiskSpdAdapter.cs, BenchmarkProcess.cs, TrustedDiskSpd.cs; Center BenchmarkViewModel.cs and BenchmarkView.xaml/.cs; BenchmarkTests.cs; STORAGE_BENCHMARK.md, BENCHMARK_SAFETY.md; upstream DiskSpd source license and official release EULA.

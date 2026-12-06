@@ -3,7 +3,7 @@ using Xunit;
 
 namespace TechForge.Diagnostics.Tests;
 
-public sealed class Iteration2Tests
+public sealed class HardwarePresentationTests
 {
     [Theory]
     [InlineData("System Product Name")][InlineData("DEFAULT STRING")][InlineData("To Be Filled By O.E.M.")][InlineData("to be filled by oem")][InlineData(" System Manufacturer ")]
@@ -15,7 +15,7 @@ public sealed class Iteration2Tests
     public void CpuNamesKeepTheModelAndRemovePresentationNoise(string raw,string expected) => Assert.Equal(expected,HardwareDisplay.ProcessorName(raw));
     [Fact] public async Task MemoryGroupKeepsOsAndModuleIdentitiesWithoutAFifthPhysicalModule()
     {
-        var engine = new DiagnosticEngine(new([new InventoryTool(new Iteration2Inventory())]),new TestEnvironment());
+        var engine = new DiagnosticEngine(new([new InventoryTool(new SyntheticPresentationInventory())]),new TestEnvironment());
         var raw = await engine.ExecuteAsync("hardware.inventory",Fixture.Json());
         var group = Assert.Single(ComponentProjector.CreateOverview(raw,null),c=>c.Category=="Memory");
         Assert.Equal(4,group.Modules.Count); Assert.Equal("32 GiB DDR4",group.Model); Assert.Equal("4 × 8 GiB",group.ModuleSummary);
@@ -36,7 +36,7 @@ public sealed class Iteration2Tests
     }
     [Fact] public async Task UnsupportedMemoryQueryDoesNotInventInstalledModules()
     {
-        var engine=new DiagnosticEngine(new([new InventoryTool(new Iteration2Inventory())]),new TestEnvironment());var raw=await engine.ExecuteAsync("hardware.inventory",Fixture.Json());
+        var engine=new DiagnosticEngine(new([new InventoryTool(new SyntheticPresentationInventory())]),new TestEnvironment());var raw=await engine.ExecuteAsync("hardware.inventory",Fixture.Json());
         var ids=raw.Observations.Where(o=>o.Label=="Module capacity").Select(o=>o.HardwareId).ToHashSet();
         raw=raw with {Observations=raw.Observations.Select(o=>ids.Contains(o.HardwareId)?o with {Value=null,Availability=MeasurementAvailability.Unsupported}:o).ToArray()};
         var memory=ComponentProjector.CreateOverview(raw,null).Single(c=>c.Category=="Memory");
@@ -57,7 +57,7 @@ public sealed class Iteration2Tests
     }
     [Fact] public async Task SensorSemanticsAndDeviceParentsStayDistinctForIdenticalGpuNames()
     {
-        var backend=new Iteration2SensorBackend(); var engine=new DiagnosticEngine(new([new SensorsTool(backend,false)]),new TestEnvironment());
+        var backend=new SyntheticPresentationSensorBackend(); var engine=new DiagnosticEngine(new([new SensorsTool(backend,false)]),new TestEnvironment());
         var result=await engine.ExecuteAsync("hardware.sensors.snapshot",Fixture.Json()); var metrics=SensorMetric.Create(result);
         var gpu=metrics.Where(m=>m.Category=="Gpu").ToArray();Assert.Equal(2,gpu.Select(m=>m.DeviceId).Distinct().Count());
         Assert.Equal(2,gpu.Count(m=>m.Label=="VRAM")); Assert.Contains(gpu,m=>m.Label=="VRAM" && m.Value=="2 GiB / 8 GiB" && m.Detail=="Disponibile: 6 GiB");
@@ -76,7 +76,7 @@ public sealed class Iteration2Tests
         state.Observe(second with {Sensors=[],State=CompletionState.Rejected});Assert.Equal(2,state.Readings.Count);
     }
 }
-internal sealed class Iteration2Inventory : IHardwareInventory
+internal sealed class SyntheticPresentationInventory : IHardwareInventory
 {
     public async Task CollectAsync(Action<HardwareNode> hardware,Action<Observation> observation,Action<string> limitation,CancellationToken token)
     {
@@ -86,7 +86,7 @@ internal sealed class Iteration2Inventory : IHardwareInventory
         void Add(string label,object value)=>observation(new(Guid.NewGuid().ToString(),id,"Memory",label,DiagnosticJson.Element(value),null,ValueOrigin.Reported,MeasurementAvailability.Available,EvidenceQuality.ProviderReported,"SYNTHETIC DESIGN FIXTURE",DateTimeOffset.UtcNow));
     }
 }
-internal sealed class Iteration2SensorBackend : IHardwareSensorBackend
+internal sealed class SyntheticPresentationSensorBackend : IHardwareSensorBackend
 {
     public string Source=>"SYNTHETIC DESIGN FIXTURE";
     public Task<IHardwareSensorSession> OpenAsync(CancellationToken token)=>Task.FromResult<IHardwareSensorSession>(new Session());

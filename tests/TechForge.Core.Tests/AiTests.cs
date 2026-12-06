@@ -193,7 +193,7 @@ public sealed class AiTests : IDisposable
     [Theory][InlineData(401,"authentication")][InlineData(429,"rate_limit")][InlineData(402,"credits")][InlineData(400,"model_or_request")][InlineData(503,"http")]
     public async Task HttpFailuresAreSafeAndNotRetried(int status,string code)
     {
-        var count=0;var provider=new OpenAiProvider(new HttpClient(new Handler(_=>{count++;return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status){Content=new StringContent(Key)});}))); 
+        var count=0;var provider=new OpenAiProvider(new HttpClient(new Handler(_=>{count++;return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status){Content=new StringContent(Key)});})));
         var error=await Assert.ThrowsAsync<ProviderException>(async()=>{await foreach(var _ in provider.StreamAsync(new("test-model","",[],512,"",false),Key)){};});Assert.Equal(code,error.Code);Assert.DoesNotContain(Key,error.Message);Assert.Equal(1,count);
     }
     [Fact] public async Task MissingTerminalStreamingEventIsNotSuccessful()

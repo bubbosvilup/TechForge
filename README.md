@@ -1,8 +1,12 @@
-# TechForge - Milestone 08
+# TechForge
 
 Local-first, chat-first computer repair assistant for Windows x64, built with C#/.NET 10 LTS/WPF/MVVM. The conversation remains primary; technical forms and detailed records are optional. Hub owns SQLite, original images, provider credentials and context. The universal browser client and the portable Windows Workbench share the embedded Hub and its authorization layer. The listener starts only on operator request.
 
 ## Build and launch
+
+`TechForge.slnx` is the complete solution, including both application and diagnostic tests. The smaller [diagnostic solution](docs/diagnostics-v2/TechForge.Diagnostics.slnx) remains available for focused diagnostic work; its tests are already included in the complete solution and must not be counted twice.
+
+The December 2026 consolidation includes development through notebook optimization. The complete Debug build passed with zero warnings/errors and **449/449 automated tests passed** (202 application, 247 diagnostic). This is development verification, not physical-device acceptance or a production release. See [repository consolidation](docs/REPOSITORY_MAINTENANCE.md) and the [pending Alpha acceptance plan](docs/ALPHA_ACCEPTANCE_PLAN.md). Earlier verification figures below are historical milestone records.
 
 From the repository, using the existing local SDK:
 

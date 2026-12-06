@@ -41,7 +41,7 @@ public sealed class VisualAcceptanceTests
                     var interaction = new FixtureInteraction { Approve = true };
                     var storage = new StorageInspectorViewModel(storageEngine, interaction, new TestEnvironment());
                     var benchmark = new BenchmarkViewModel(storageEngine, new BenchmarkWorkspace(workspace), interaction);
-                    var engine = new DiagnosticEngine(new([new InventoryTool(new Iteration2Inventory()), new SensorsTool(new Iteration2SensorBackend(), false)]), new TestEnvironment());
+                    var engine = new DiagnosticEngine(new([new InventoryTool(new SyntheticPresentationInventory()), new SensorsTool(new SyntheticPresentationSensorBackend(), false)]), new TestEnvironment());
                     var clock = new ThermalClock();
                     var vm = new DiagnosticCenterViewModel(engine, interaction, storage, benchmark, clock);
                     window = new MainWindow(vm) { Title = "SYNTHETIC DESIGN FIXTURE — NOT HARDWARE EVIDENCE", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
