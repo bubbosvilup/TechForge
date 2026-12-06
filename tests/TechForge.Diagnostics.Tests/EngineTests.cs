@@ -66,14 +66,19 @@ public sealed class EngineTests
         var parameters = DiagnosticInputs.Validate(Fixture.Json("{\"intervalMilliseconds\":10000,\"durationSeconds\":300,\"maxSamples\":600,\"outputBudgetBytes\":2097152}"), false, true);
         Assert.Equal(600, parameters.MaxSamples);
     }
-    [Fact] public void RegistryExportsThreeStrictSchemasAndSafetyMetadata()
+    [Fact] public void RegistryExportsStrictSchemasAndExplicitBoundedOrContinuousSafetyMetadata()
     {
         var registry = Fixture.Engine().Registry;
-        Assert.Equal(3, registry.Descriptors.Count);
+        Assert.Equal(4, registry.Descriptors.Count);
         foreach (var descriptor in registry.Descriptors)
         {
             Assert.False(descriptor.InputSchema.GetProperty("additionalProperties").GetBoolean());
-            Assert.InRange(descriptor.TimeoutSeconds, 1, 310);
+            if (descriptor.Id == LiveSensorsTool.Id)
+            {
+                Assert.Equal(0, descriptor.TimeoutSeconds);
+                Assert.Equal(SideEffect.ContinuousMonitoring, descriptor.SideEffect);
+            }
+            else Assert.InRange(descriptor.TimeoutSeconds, 1, 310);
             Assert.NotEmpty(descriptor.PrivilegeRequirements);
             Assert.NotEmpty(descriptor.CancellationBehavior);
             Assert.Equal("DiagnosticResult/v1", descriptor.OutputContract);

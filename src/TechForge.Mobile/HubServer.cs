@@ -26,7 +26,7 @@ public sealed record ApproveRequest(Guid ReviewId,string EvidenceText,string Use
 public sealed record OutgoingReview(Guid ReviewId,Guid CaseId,string Provider,string Model,string MemoryModel,string Instructions,string EvidenceText,string UserText,string Prices,DateTimeOffset ExpiresAt,Guid[] Images);
 
 /// <summary>Embedded Kestrel. Uses the exact repository/attachment/engine instances owned by WPF.</summary>
-public sealed partial class HubServer(IRepairRepository repository,IAttachmentService attachments,AiEngine engine,DeviceSessions sessions,HubEvents events,TimeProvider? time=null) : IAsyncDisposable,IDisposable
+public sealed partial class HubServer(IRepairRepository repository,IAttachmentService attachments,AiEngine engine,DeviceSessions sessions,HubEvents events,TimeProvider? time=null,IDeviceReferenceCatalog? deviceCatalog=null,IManufacturerDocumentation? documentation=null) : IAsyncDisposable,IDisposable
 {
     private DateTimeOffset Now=>(time??TimeProvider.System).GetUtcNow();
     private WebApplication? app;
@@ -115,7 +115,7 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
                 catch{await Error(c,500,"Operazione Hub non riuscita. Nessun dettaglio interno o credenziale esposto.");}
             });
             web.UseRateLimiter();
-            foreach(var (route,file,type) in new[]{("/","index.html","text/html; charset=utf-8"),("/app.css","app.css","text/css; charset=utf-8"),("/app.js","app.js","text/javascript; charset=utf-8")})
+            foreach(var (route,file,type) in new[]{("/","index.html","text/html; charset=utf-8"),("/capture","index.html","text/html; charset=utf-8"),("/app.css","app.css","text/css; charset=utf-8"),("/capture.css","capture.css","text/css; charset=utf-8"),("/app.js","app.js","text/javascript; charset=utf-8")})
             {
                 var content=ReadAsset(file);web.MapGet(route,()=>Results.Bytes(content,type));
             }
@@ -129,18 +129,18 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
             web.MapPost("/api/disconnect",async(HttpContext c)=>{var device=Device(c);sessions.Revoke(device.Id);await PauseDisconnectedInvestigation(device);c.Response.Cookies.Delete("tf-session");return Results.NoContent();});
             web.MapGet("/api/cases",async(HttpContext c)=>
             {
-                var device=Device(c);sessions.RequireTechnician(device);
-                var cases=await repository.SearchAsync(new(),c.RequestAborted);sessions.RequireTechnician(device);
+                var device=Device(c);sessions.RequireConversationAccess(device);
+                var cases=await repository.SearchAsync(new(),c.RequestAborted);sessions.RequireConversationAccess(device);
                 return Results.Json(cases.Select(x=>new{x.Id,x.Title,x.Reference,x.UpdatedAtUtc,x.IsArchived}));
             });
             web.MapPost("/api/cases",async(CreateCaseRequest input,HttpContext c)=>
             {
-                var device=Device(c);sessions.RequireTechnician(device);if(input.SubmissionId==Guid.Empty)throw new ArgumentException("Identificatore invio mancante.");
+                var device=Device(c);sessions.RequireConversationAccess(device);if(input.SubmissionId==Guid.Empty)throw new ArgumentException("Identificatore invio mancante.");
                 await commands.WaitAsync(c.RequestAborted);try
                 {
                     var item=await repository.GetAsync(input.SubmissionId,c.RequestAborted);
-                    if(item is null){sessions.RequireTechnician(device);item=await repository.SaveAsync(new(){Id=input.SubmissionId,Title=input.Title,IsTitleProvisional=true},c.RequestAborted);}
-                    sessions.RequireTechnician(device);return Results.Json(new{item.Id,item.Title,item.Reference});
+                    if(item is null){sessions.RequireConversationAccess(device);item=await repository.SaveAsync(new(){Id=input.SubmissionId,Title=input.Title,IsTitleProvisional=true},c.RequestAborted);}
+                    sessions.RequireConversationAccess(device);return Results.Json(new{item.Id,item.Title,item.Reference});
                 }finally{commands.Release();}
             });
             web.MapGet("/api/cases/{caseId:guid}",async(Guid caseId,HttpContext c)=>
@@ -160,7 +160,7 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
                         var item=await Case(device,caseId,c.RequestAborted);var existing=item.Messages.SingleOrDefault(m=>m.Id==input.SubmissionId);
                         if(existing is not null){if(existing.Role!=ChatRole.Technician||existing.Kind!=MessageKind.UserMessage||existing.Content!=input.Text.Trim())throw new HubAccessException(409,"Identificatore gia usato per un altro messaggio.");return Results.Json(existing);}
                         if(item.IsArchived)throw new HubAccessException(409,"Riaprire la conversazione archiviata su Hub.");
-                        var message=new ChatMessage{Id=input.SubmissionId,RepairCaseId=caseId,Content=input.Text.Trim(),Role=ChatRole.Technician,Kind=MessageKind.UserMessage,Source=$"{(device.IsWorkbench?"Workbench":"Web")}:{device.Id}"};item.Messages.Add(message);sessions.Require(device,caseId);
+                        var message=new ChatMessage{Id=input.SubmissionId,RepairCaseId=caseId,Content=input.Text.Trim(),Role=ChatRole.Technician,Kind=MessageKind.UserMessage,Source=$"{(device.IsWorkbench?"Workbench":device.Profile==DeviceProfile.ChatPhoto?"Capture":"Web")}:{device.Id}"};item.Messages.Add(message);sessions.Require(device,caseId);
                         try{var saved=await repository.SaveAsync(item,c.RequestAborted);return Results.Json(saved.Messages.Single(m=>m.Id==input.SubmissionId));}
                         catch(StorageException) when(attempt<2){/* Retry local writes only, never inference. */}
                     }
@@ -174,7 +174,7 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
                 try
                 {
                     using var cancel=CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted,device.Cancellation,lifetime!.Token);cancel.CancelAfter(TimeSpan.FromMinutes(2));
-                    var result=await attachments.ImportAsync(caseId,c.Request.Body,Uri.UnescapeDataString(c.Request.Headers["X-File-Name"].ToString()),c.Request.ContentType,$"{(device.IsWorkbench?"Workbench":"Web")}:{device.Id}",cancel.Token,submission);
+                    var result=await attachments.ImportAsync(caseId,c.Request.Body,Uri.UnescapeDataString(c.Request.Headers["X-File-Name"].ToString()),c.Request.ContentType,$"{(device.IsWorkbench?"Workbench":device.Profile==DeviceProfile.ChatPhoto?"Capture":"Web")}:{device.Id}",cancel.Token,submission);
                     sessions.Require(device,caseId);return Results.Json(AttachmentView(result));
                 }finally{uploads.Release();}
             });
@@ -283,6 +283,7 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
                 async Task Send(HubEvent value){sessions.Require(device,caseId);await c.Response.WriteAsync("data: "+JsonSerializer.Serialize(value,Json)+"\n\n",cancel.Token);await c.Response.Body.FlushAsync(cancel.Token);}
             });
             MapDiagnostics(web);
+            MapDeviceReferenceRoutes(web);
             MapInvestigations(web);
             engine.Progressed+=OnProgress;
             try{await web.StartAsync(token).ConfigureAwait(false);}catch{engine.Progressed-=OnProgress;await web.DisposeAsync();throw;}

@@ -1,6 +1,7 @@
 <Window x:Class="TechForge.Diagnostics.Center.MonitoringSettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Style="{StaticResource {x:Type Window}}" Title="Configura monitoraggio" Width="440" Height="340" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
-  <StackPanel Margin="24"><TextBlock Text="Monitoraggio locale" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Raccolta limitata nel tempo, senza carico artificiale." Foreground="#ACBDCA" Margin="0,8,0,20"/>
-    <TextBlock Text="Durata (1–300 secondi)"/><TextBox Text="{Binding DurationSeconds, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Durata monitoraggio in secondi"/>
+  <StackPanel Margin="24"><TextBlock Text="Monitoraggio locale" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Continuo fino a Ferma o chiusura, senza carico artificiale." TextWrapping="Wrap" Foreground="#ACBDCA" Margin="0,8,0,12"/>
+    <CheckBox Content="Usa una sessione a durata limitata" IsChecked="{Binding LimitedMonitoring}" Margin="0,0,0,8"/>
+    <TextBlock Text="Durata della sessione limitata (1–300 secondi)"/><TextBox Text="{Binding DurationSeconds, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding LimitedMonitoring}" AutomationProperties.Name="Durata monitoraggio limitato in secondi"/>
     <TextBlock Text="Intervallo (500–10000 millisecondi)"/><TextBox Text="{Binding IntervalMilliseconds, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Intervallo campioni in millisecondi"/>
     <Button Content="_Chiudi" IsCancel="True" HorizontalAlignment="Right" Margin="0,12,0,0"/>
   </StackPanel>

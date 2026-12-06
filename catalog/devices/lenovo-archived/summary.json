@@ -1,0 +1,24 @@
+{
+  "updatedAtUtc": "2026-12-06T15:00:24Z",
+  "devices": 2628,
+  "sources": 121,
+  "byManufacturer": {
+    "Lenovo": 2470,
+    "IBM": 158
+  },
+  "byKind": {
+    "Workstation": 138,
+    "Desktop": 924,
+    "Notebook": 1366,
+    "UnknownComputer": 197,
+    "AllInOne": 3
+  },
+  "byIdentityCoverage": {
+    "DocumentVerified": 2628
+  },
+  "withDocumentLinks": 2628,
+  "verifiedInteriorLayouts": 0,
+  "crawl": {
+    "responses": 121
+  }
+}

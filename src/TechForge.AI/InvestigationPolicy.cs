@@ -1,4 +1,4 @@
-﻿using TechForge.Core;
+using TechForge.Core;
 
 namespace TechForge.AI;
 
@@ -17,7 +17,8 @@ public static class InvestigationPolicy
               OutputBytes: >= 1024 and <= 192000, ReportedTokens: >= 256 and <= 100000 } ||
             request.Scope is null || request.Scope.Length > DiagnosticRegistry.Available.Count ||
             (request.Mode == InvestigationMode.Bounded) != (request.Scope.Length > 0) ||
-            request.Scope.Select(DiagnosticRegistry.Require).Distinct().Count() != request.Scope.Length)
+            request.Scope.Select(DiagnosticRegistry.Require).Distinct().Count() != request.Scope.Length ||
+            request.Scope.Any(operation => DiagnosticRegistry.Require(operation).IsManualOnly))
             throw new ArgumentException("Modalità, ambito o limiti dell'indagine non validi.");
     }
 
@@ -32,7 +33,8 @@ public static class InvestigationPolicy
     public static void RequireOperations(DiagnosticInvestigation state, DiagnosticSelection[] operations,
         bool approved, DateTimeOffset now, string? repeatReason = null)
     {
-        if (state.ExpiresAtUtc <= now || state.Stage is not (InvestigationStage.AwaitingOperations or InvestigationStage.Ready) ||
+        if (operations.Any(operation => DiagnosticRegistry.Require(operation).IsManualOnly) ||
+            state.ExpiresAtUtc <= now || state.Stage is not (InvestigationStage.AwaitingOperations or InvestigationStage.Ready) ||
             state.Executions + operations.Length > state.Limits.Executions ||
             state.OutputBytes >= state.Limits.OutputBytes ||
             operations.Any(x => state.Executed.Contains(x.Id)) &&

@@ -21,7 +21,7 @@ public sealed class DiagnosticEngine(DiagnosticToolRegistry registry, IExecution
     public MonitoringApproval ApproveMonitoring(string toolId, JsonElement input)
     {
         var tool = registry.Get(toolId);
-        if (tool.Descriptor.SideEffect != SideEffect.BoundedMonitoring) throw new ArgumentException("Not monitoring.");
+        if (tool.Descriptor.SideEffect is not (SideEffect.BoundedMonitoring or SideEffect.ContinuousMonitoring)) throw new ArgumentException("Not monitoring.");
         return ApproveSensorAccess(toolId, input);
     }
 
@@ -33,7 +33,7 @@ public sealed class DiagnosticEngine(DiagnosticToolRegistry registry, IExecution
     {
         var tool = registry.Get(toolId);
         var parameters = tool.Validate(input);
-        if (!parameters.DirectProtocol && parameters.AccessProfile == HardwareAccessProfile.Standard && tool.Descriptor.SideEffect != SideEffect.BoundedMonitoring && tool is not BenchmarkTool { IsExecution: true })
+        if (!parameters.DirectProtocol && parameters.AccessProfile == HardwareAccessProfile.Standard && tool.Descriptor.SideEffect is not (SideEffect.BoundedMonitoring or SideEffect.ContinuousMonitoring) && tool is not BenchmarkTool { IsExecution: true } && tool is not MemoryPatternTool && tool is not HardwareVerificationTool)
             throw new ArgumentException("This operation does not require an access grant.");
         var token = Guid.NewGuid();
         lock (_approvalLock)
@@ -59,12 +59,12 @@ public sealed class DiagnosticEngine(DiagnosticToolRegistry registry, IExecution
         if (!environment.IsSupported) return Rejected(toolId, executionId, started, "Unsupported platform; Windows x64 is required.");
         if (tool.Descriptor.RequiredPrivilege == PrivilegeCategory.Elevated && environment.EffectivePrivilege != PrivilegeCategory.Elevated)
             return Rejected(toolId, executionId, started, "Required privilege is unavailable; automatic elevation is prohibited.");
-        if (tool.Descriptor.SideEffect is not (SideEffect.PassiveObservation or SideEffect.BoundedMonitoring) && tool is not BenchmarkTool { IsExecution: true })
+        if (tool.Descriptor.SideEffect is not (SideEffect.PassiveObservation or SideEffect.BoundedMonitoring or SideEffect.ContinuousMonitoring) && tool is not BenchmarkTool { IsExecution: true } && tool is not MemoryPatternTool && tool is not HardwareVerificationTool)
             return Rejected(toolId, executionId, started, "Operation is outside D01 safety policy.");
         if (!await _execution.WaitAsync(0, CancellationToken.None)) return Rejected(toolId, executionId, started, "Another diagnostic execution is active.");
         try
         {
-            if (parameters.DirectProtocol || tool.Descriptor.SideEffect == SideEffect.BoundedMonitoring || parameters.AccessProfile != HardwareAccessProfile.Standard || tool is BenchmarkTool { IsExecution: true })
+            if (parameters.DirectProtocol || tool.Descriptor.SideEffect is SideEffect.BoundedMonitoring or SideEffect.ContinuousMonitoring || parameters.AccessProfile != HardwareAccessProfile.Standard || tool is BenchmarkTool { IsExecution: true } || tool is MemoryPatternTool || tool is HardwareVerificationTool)
             {
                 lock (_approvalLock)
                 {
@@ -73,7 +73,8 @@ public sealed class DiagnosticEngine(DiagnosticToolRegistry registry, IExecution
                         return Rejected(toolId, executionId, started, "Exact-operation local approval is required.");
                 }
             }
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(tool.Descriptor.TimeoutSeconds));
+            using var timeout = new CancellationTokenSource(tool.Descriptor.SideEffect == SideEffect.ContinuousMonitoring
+                ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(tool.Descriptor.TimeoutSeconds));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             var context = new ToolExecutionContext(tool.Descriptor, parameters, executionId, started, environment.EffectivePrivilege, progress);
             var state = CompletionState.Completed;
@@ -127,6 +128,9 @@ public sealed class ToolExecutionContext
     private IReadOnlyList<BackendCapability>? _capabilities;
     private StorageReport? _storage;
     private BenchmarkOutput? _benchmark;
+    private TechForge.Core.VerificationSnapshot? _verification;
+    public void SetVerification(TechForge.Core.VerificationSnapshot value, bool publish)
+    { _verification = value; if (publish) _progress?.Report(Result(CompletionState.Partial)); }
     public void SetBenchmark(BenchmarkOutput output) { _benchmark = output; AddSource("TechForge Benchmark/D04; Microsoft DiskSpd 2.3 typed adapter"); }
     public void PublishBenchmarkProgress() => _progress?.Report(Result(CompletionState.Partial));
     public Guid ExecutionId => _id;
@@ -142,7 +146,7 @@ public sealed class ToolExecutionContext
     internal ToolExecutionContext(ToolDescriptor descriptor, ToolParameters parameters, Guid id, DateTimeOffset started,
         PrivilegeCategory privilege, IProgress<DiagnosticResult>? progress)
     { _descriptor = descriptor; _parameters = parameters; _id = id; _started = started; _privilege = privilege; _progress = progress; }
-    public bool HasEvidence => _observations.Count > 0 || _sensors.Count > 0 || _storage is not null || _benchmark is not null;
+    public bool HasEvidence => _observations.Count > 0 || _sensors.Count > 0 || _storage is not null || _benchmark is not null || _verification is not null;
     public void AddSource(string source) { if (_sources.Count < 32) _sources.Add(Text(source)); }
     public static string Text(string? text) => text is null ? "" : new string(text.Take(256).Where(c => !char.IsControl(c)).ToArray());
     public void AddHardware(HardwareNode node)
@@ -191,7 +195,7 @@ public sealed class ToolExecutionContext
                 if (!_series.TryGetValue(reading.Id, out var series))
                 {
                     if (_series.Count >= 128) { _truncated = true; continue; }
-                    series = new Series(reading);
+                    series = new Series(reading, _parameters.Continuous);
                     // A sensor that appears later has missing samples before discovery.
                     series.Missing = _sampleCount;
                     _series.Add(reading.Id, series);
@@ -240,10 +244,10 @@ public sealed class ToolExecutionContext
             _sources.ToArray(),
             _hardware.ToArray(), _observations.ToArray(), _sensors.ToArray(), statistics,
             ObservationAnalyzer.Analyze(_sensors), _limitations.ToArray(), _errors.ToArray(), _warnings.ToArray(),
-            AccessProfile: _parameters.AccessProfile, BackendCapabilities: _capabilities, Storage: _storage, Benchmark: benchmark);
+            AccessProfile: _parameters.AccessProfile, BackendCapabilities: _capabilities, Storage: _storage, Benchmark: benchmark, Verification: _verification);
         int budget = Math.Min(_parameters.OutputBudgetBytes, _descriptor.MaxOutputBytes);
         if (JsonSerializer.SerializeToUtf8Bytes(result, DiagnosticJson.Options).Length <= budget) return result;
-        _truncated = true;
+        if (!_parameters.Continuous) _truncated = true;
         // Never emit invalid/truncated JSON. Omit oldest points, then records, with an explicit warning.
         result = result with { Warnings = [.. result.Warnings.Take(30), "Output truncated to the requested byte budget."], State = state == CompletionState.Completed ? CompletionState.Partial : state };
         while (JsonSerializer.SerializeToUtf8Bytes(result, DiagnosticJson.Options).Length > budget)
@@ -267,14 +271,14 @@ public sealed class ToolExecutionContext
         return result;
     }
 
-    private sealed class Series(SensorReading initial)
+    private sealed class Series(SensorReading initial, bool rolling)
     {
         public SensorReading Reading { get; private set; } = initial;
         private double? _min, _max;
         private double _mean;
         private int _valid;
         public int Missing { get; set; }
-        private readonly List<SensorPoint> _points = [];
+        private readonly Queue<SensorPoint> _points = [];
         private readonly DateTimeOffset _first = initial.Timestamp;
         public void Add(SensorReading reading)
         {
@@ -287,7 +291,8 @@ public sealed class ToolExecutionContext
                 _mean = _mean * ((_valid - 1d) / _valid) + value / _valid;
             }
             else Missing++;
-            if (_points.Count < 600) _points.Add(new(reading.Timestamp, reading.Value, reading.Availability));
+            if (rolling && _points.Count >= 300) _points.Dequeue();
+            if (_points.Count < (rolling ? 300 : 600)) _points.Enqueue(new(reading.Timestamp, reading.Value, reading.Availability));
         }
         public SensorStatistics Export() => new(Reading.Id, Reading.HardwareId, Reading.Category, Reading.Type, Reading.Label,
             Reading.Unit, Reading.Value, _min, _max, _valid == 0 ? null : _mean, _valid, Missing, _first, Reading.Timestamp, _points.ToArray());

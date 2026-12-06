@@ -248,3 +248,21 @@ Twelve new cases exercise deterministic options and exclusive Office selection, 
 ## M09.3 notebook optimization
 
 M09.3 Release builds passed for both solutions with zero errors and warnings after restore. The normal NuGet audit attempt returned NU1900 because the advisory endpoint was unreachable. One restore used `-p:NuGetAudit=false`; repository auditing configuration is unchanged. Diagnostics passed 247/247 both standalone and in the main solution. Core passed 201/202, including all nine notebook tests. The known DPAPI user profile-context failure was the sole failure. Unique total 448/449 passed. Tests used a session-scoped `DOTNET_ROLL_FORWARD=Major`. Previews are synthetic. Intermittent pairing, native execution acceptance, and physical and final visual acceptance remain open.
+
+
+## Persistent portable workspace and documented device profiles - 2026-12-06
+
+Root solution Debug build: zero warnings and errors. Normal restore with NuGet auditing enabled succeeded. Root solution tests: 202 Core, 252 Diagnostics, one Workbench UI integration test; **455/455 unique tests passed, zero skipped**. No live inference, native commands or hardware acquisition ran.
+
+The new UI suite instantiates the actual Workbench window with a generic WPF Application, synthetic presentation state and collector delegates that must remain uncalled. It covers retained case/chat/draft/selection during tab changes, five viewport sizes, 100/125/150 percent layout transforms, individual module selection in the documented profile, source caption bounds, zoom scrolling, focusable dividers and binding errors. Profile tests require exact manufacturer/model and reject invalid geometry, duplicate part IDs and missing source provenance. The source ASUS page was visually inspected; original vectors and bounded JSON are packaged, not upstream document assets. Runtime internet lookup and notebook profiles remain unimplemented.
+
+An unpaired production Workbench was launched and inspected through Computer Use. Keyboard Alt+M selected Monitoring while case and chat panels remained visible. No connection/pairing was attempted, and the owned window was closed. This is not physical multi-device, mixed-DPI or live-provider acceptance. Synthetic review images: [workspace overview](workspace-previews/workspace-1280x720.png), [documented board](workspace-previews/documented-board-1920x1080.png), [documented board zoom](workspace-previews/documented-board-zoom-1920x1080.png).
+
+Implementation and limitations: [workspace](../WORKSPACE_LAYOUT.md), [device research](../DEVICE_DIAGRAM_RESEARCH.md).
+
+
+## Configurable hardware suites and final consolidation - 2026-12-06
+
+The later complete Release verification passed **533/533 unique tests**: 247 Core, 285 Diagnostics and one actual Workbench WPF integration suite, zero skipped. Both solutions build without warnings/errors; Core and the disposable worker are explicit projects in the focused diagnostic solution so Release does not select a Debug worker. Five offline Python catalogue-tool checks passed separately. Strict protocol/grants, first fault, incomplete/cancelled evidence, cleanup and monitoring/load UI gates are covered. Tiny real worker probes are limited to 16 MiB virtual RAM, one CPU worker for one second and cancellation. The published worker completed the RAM/CPU probes without DOTNET_ROOT; actual AWE reported missing assigned privilege and never fell back. No full-memory or prolonged stress, real repair command or live inference is claimed.
+
+Current capabilities, packaging and remaining acceptance: [hardware checkpoint](../HARDWARE_CHECKPOINT_20261206.md), [operation guide](../HARDWARE_VERIFICATION.md). Earlier counts and branch statements above remain historical.

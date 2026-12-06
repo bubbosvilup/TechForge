@@ -12,7 +12,9 @@ internal sealed class DiagnosticToolCall(IReadOnlyList<DiagnosticCapability> ava
     private readonly StringBuilder arguments = new();
     private string? callId;
 
-    public static JsonArray Describe(IReadOnlyList<DiagnosticCapability> capabilities) =>
+    public static JsonArray Describe(IReadOnlyList<DiagnosticCapability> capabilities) => DescribeAllowed(capabilities.Where(capability => !capability.IsManualOnly).ToArray());
+
+    private static JsonArray DescribeAllowed(IReadOnlyList<DiagnosticCapability> capabilities) =>
         new(new JsonObject
         {
             ["type"] = "function",
@@ -98,7 +100,7 @@ internal sealed class DiagnosticToolCall(IReadOnlyList<DiagnosticCapability> ava
                 throw Invalid();
             var selected = ids.EnumerateArray().Select(id =>
                 id.ValueKind == JsonValueKind.String ? available.SingleOrDefault(x => x.Id == id.GetString()) : null).ToArray();
-            if (selected.Any(x => x is null) || selected.Distinct().Count() != selected.Length ||
+            if (selected.Any(x => x is null || x.IsManualOnly) || selected.Distinct().Count() != selected.Length ||
                 selected.Length > 1 && selected.Any(x => x?.Command is not null))
                 throw Invalid();
             return selected.Select(x => x!).ToArray();

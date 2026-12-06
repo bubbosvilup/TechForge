@@ -20,6 +20,8 @@ internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramConte
     public ObservableCollection<ComponentPresentation> Components { get; } = [];
     [ObservableProperty] private ComponentPresentation? selectedComponent;
     public bool HasComponents => Components.Count != 0;
+    public string ProductModel { get; private set; } = "";
+    public DeviceProductIdentity? ProductIdentity { get; private set; }
     public Guid? StorageSnapshot { get; private set; }
 
     public void Load(IEnumerable<ChatMessage> messages, Guid? session)
@@ -40,6 +42,8 @@ internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramConte
         DiskTransports.Clear();
         AmbiguousDisks.Clear();
         Components.Clear();
+        ProductModel = "";
+        ProductIdentity = null;
         if (inventory.Evidence?.ExecutionId is { } inventoryId)
         {
             using var json = JsonDocument.Parse(inventory.Message.Content);
@@ -47,6 +51,9 @@ internal sealed partial class ConnectedDiagram : ObservableObject, IDiagramConte
             var observations = new List<Observation>();
             foreach (var row in Rows(json.RootElement.GetProperty("output"), "Components"))
             {
+                if (HardwareDisplay.IsUsefulName(Field(row, "Computer model"))) ProductModel = Field(row, "Computer model");
+                if (HardwareDisplay.IsUsefulName(Field(row, "Computer manufacturer")) && HardwareDisplay.IsUsefulName(Field(row, "Computer model")))
+                    ProductIdentity = new(Field(row, "Computer manufacturer"), Field(row, "Computer model"));
                 var id = Field(row, "ComponentId");
                 if (!Guid.TryParse(id, out _) || !Enum.TryParse<ComponentKind>(Field(row, "Category"), out var kind)) continue;
                 var category = kind switch

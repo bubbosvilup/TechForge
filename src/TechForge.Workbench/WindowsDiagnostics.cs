@@ -49,6 +49,9 @@ internal sealed class WindowsDiagnostics(IWindowsDiagnosticSource source, TimePr
         "events" => [new("SystemErrors", "Win32_NTLogEvent", "EventCode,SourceName,TimeGenerated",
             "LogFile='System' AND EventType=1 AND TimeGenerated >= '" +
             (time ?? TimeProvider.System).GetUtcNow().AddDays(-1).ToString("yyyyMMddHHmmss.ffffff'+000'", CultureInfo.InvariantCulture) + "'")],
+        "memory.events" => [new("MemoryAndWheaEvents", "Win32_NTLogEvent", "EventCode,SourceName,TimeGenerated,RecordNumber,Type",
+            "LogFile='System' AND (SourceName='Microsoft-Windows-MemoryDiagnostics-Results' OR SourceName='Microsoft-Windows-WHEA-Logger') AND TimeGenerated >= '" +
+            (time ?? TimeProvider.System).GetUtcNow().AddDays(-60).ToString("yyyyMMddHHmmss.ffffff'+000'", CultureInfo.InvariantCulture) + "'")],
         "network" => [new("IpInterfaces", "Win32_NetworkAdapterConfiguration",
             "Index,Description,DHCPEnabled,IPAddress,IPSubnet,DefaultIPGateway,DNSServerSearchOrder", "IPEnabled=True")],
         "drivers" => [new("DeviceErrors", "Win32_PnPEntity", "Name,Manufacturer,Service,ConfigManagerErrorCode,PNPDeviceID",

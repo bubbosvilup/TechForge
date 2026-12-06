@@ -82,6 +82,26 @@ internal sealed class HubClient : IDisposable
     public Task<ChatMessage> SendAsync(Guid submissionId, string text, CancellationToken token) =>
         PostAsync<ChatMessage>(CasePath + "/messages", new { submissionId, text }, token);
 
+    public async Task<DeviceReferenceResult> SearchDevicesAsync(string text, CancellationToken token)
+    {
+        using var response = await SendRequestAsync("/api/device-catalog/search?text=" + Uri.EscapeDataString(text) + "&limit=20", null, token);
+        return (await response.Content.ReadFromJsonAsync<DeviceReferenceResult>(cancellationToken: token))!;
+    }
+
+    public async Task<DeviceReferenceDetail> DeviceReferenceAsync(Guid id, CancellationToken token)
+    {
+        using var response = await SendRequestAsync("/api/device-catalog/devices/" + id.ToString("D"), null, token);
+        return (await response.Content.ReadFromJsonAsync<DeviceReferenceDetail>(cancellationToken: token))!;
+    }
+
+    public async Task<ManufacturerDocumentResult> ReadManufacturerDocumentAsync(ManufacturerDocumentRequest request, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(130));
+        using var response = await SendRequestAsync("/api/device-catalog/documentation", JsonContent.Create(request), deadline.Token);
+        return (await response.Content.ReadFromJsonAsync<ManufacturerDocumentResult>(cancellationToken: deadline.Token))!;
+    }
+
     public Task<ReviewInfo> PrepareAsync(Guid triggerId, Guid[] images, bool retry, CancellationToken token,
         Guid? investigationId = null) =>
         PostAsync<ReviewInfo>(CasePath + "/ai/prepare", new { triggerId, images, retry, investigationId }, token);

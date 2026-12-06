@@ -1,0 +1,21 @@
+{
+  "updatedAtUtc": "2026-12-06T15:01:17Z",
+  "devices": 23,
+  "sources": 3,
+  "byManufacturer": {
+    "Microsoft": 23
+  },
+  "byKind": {
+    "UnknownComputer": 11,
+    "Notebook": 11,
+    "AllInOne": 1
+  },
+  "byIdentityCoverage": {
+    "SourceListed": 23
+  },
+  "withDocumentLinks": 23,
+  "verifiedInteriorLayouts": 0,
+  "crawl": {
+    "responses": 2
+  }
+}

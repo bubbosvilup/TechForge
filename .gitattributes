@@ -1,7 +1,7 @@
 * text=auto eol=lf
 
 # Preserve original upstream licensing material byte for byte.
-docs/diagnostics-v2/upstream/** -text
+docs/diagnostics-v2/upstream/** -text -whitespace
 docs/diagnostics-v2/LHM-0.9.6-LICENSE -text
 docs/diagnostics-v2/LHM-0.9.6-THIRD-PARTY-NOTICES.txt -text
 

@@ -124,3 +124,17 @@ Workbench uses the same case-bound repair session, verified image service and ev
 The Hub operator configures a repair-device lifetime of 30–480 minutes before issuing a repair grant. The default is 240 minutes and the timer runs from operator approval. Existing code redemption, pending approval, per-request case checks, immediate revocation and memory-only client session remain in force. Workbench supports provisioned certificate profiles with a verified authority and an additional leaf SHA-256 check over standard TLS validation. Profile rotation and revocation remain explicit lab operations. [Workbench trust and acceptance](WORKBENCH.md).
 
 Investigation routes remain inside the repair-case prefix and share the cookie, CSRF, Origin and authorization middleware. A Workbench disconnect pauses its investigation and clears outstanding scope. Explicit resumption from a newly approved session is subject to the same case boundary, original expiry and remaining limits.
+
+
+## Chat/photo phone profile and public references (December checkpoint)
+
+The ChatPhoto profile is explicitly paired and operator-approved. It permits the laboratory conversation list, provisional case creation, messages, verified image upload/read and the same reviewed AI flow. It cannot advertise, approve or execute Workbench diagnostics or investigations. The /capture/ presentation hides technical administration and supports file/camera selection through the existing ingestion path. A phone talks directly to Hub while the repaired PC is off; Hub must remain running. No provider settings or credentials are sent to the phone.
+
+Authenticated catalogue routes expose only public manufacturer metadata. Explicit PDF retrieval is POST/Origin/CSRF/session protected, rechecks authorization after work and links cancellation to the session. Source URLs come from the local validated catalogue, not arbitrary client URLs. The reader blocks redirects, bounds bytes/pages/text/time, serializes acquisition and rejects a fetched source hash mismatch. No case context or inference is sent externally by document retrieval.
+
+Acceptance completed: isolated loopback HTTP tests for ChatPhoto messages, original-byte image replay, revocation, denied diagnostics; browser pairing/operator approval, shared synthetic conversation, message persistence, synthetic PNG upload and unchecked AI-image inclusion, responsive 390px presentation. This is not physical-phone camera, mobile background-resume or LAN TLS acceptance. Those remain pending on intended lab devices and explicitly trusted HTTPS networking.
+
+
+## Configured hardware verification
+
+Portable Workbench RAM/CPU suites use strict exact typed plans and one-case repair-session permits. They require manual single-operation approval, exact advertised plan matching and single-use claim; they are excluded from AI proposals and investigations. Phone chat/photo scope remains unable to approve or execute diagnostics. Partial typed evidence remains explicitly cancelled, timed out, unavailable or failed and never certifies hardware health. One approved continuous sensor stream may coexist with a separately approved resource suite. See [operation and acceptance details](HARDWARE_VERIFICATION.md).

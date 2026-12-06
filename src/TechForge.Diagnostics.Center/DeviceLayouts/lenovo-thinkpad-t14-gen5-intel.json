@@ -1,0 +1,29 @@
+{
+  "id": "lenovo-thinkpad-t14-gen5-intel-21ml-21mm-hmm4",
+  "model": "ThinkPad T14 Gen 5 Intel · 21ML / 21MM",
+  "manufacturers": ["LENOVO"],
+  "identityScope": "Notebook",
+  "machineTypes": ["21ML", "21MM"],
+  "aspectRatio": 1.65,
+  "sourceUrl": "https://download.lenovo.com/pccbbs/mobiles_pdf/t14g5_t16g3_p14sg5_hmm_en.pdf",
+  "sourceRevision": "Lenovo HMM · Fourth Edition · February 2026",
+  "sourceSha256": "7896185480954F8F4095D8C72D366B8D28AB225ED3F30AEDDBFE42E615061419",
+  "pdfPage": 63,
+  "orientation": "Interno dal fondo · cerniere in alto · porte USB-C a destra",
+  "variantNotice": "Tipi 21ML / 21MM Intel · HMM PDF pp. 5, 63–64, 88, 112. Zone semplificate, non in scala; batteria e opzioni variano. Revisione fisica da verificare.",
+  "parts": [
+    {"id":"cooling","label":"Ventola / raffreddamento","x":0.04,"y":0.06,"width":0.25,"height":0.38},
+    {"id":"cpu-zone","label":"Area processore","x":0.46,"y":0.08,"width":0.22,"height":0.20},
+    {"id":"sodimm-4","label":"SO-DIMM · rif. 4","x":0.34,"y":0.48,"width":0.24,"height":0.10},
+    {"id":"sodimm-5","label":"SO-DIMM · rif. 5","x":0.61,"y":0.48,"width":0.24,"height":0.10},
+    {"id":"lcd-6","label":"LCD","x":0.69,"y":0.03,"width":0.10,"height":0.05},
+    {"id":"usb-c-7-8","label":"USB-C / TB4","x":0.88,"y":0.08,"width":0.11,"height":0.17},
+    {"id":"io-9-11","label":"HDMI / USB / audio","x":0.88,"y":0.27,"width":0.11,"height":0.22},
+    {"id":"ssd-12","label":"SSD · rif. 12","x":0.79,"y":0.61,"width":0.18,"height":0.06},
+    {"id":"wwan-20","label":"WWAN opzionale","x":0.03,"y":0.48,"width":0.21,"height":0.17},
+    {"id":"battery","label":"Zona batteria interna · capacità variabile","x":0.09,"y":0.73,"width":0.80,"height":0.23},
+    {"id":"battery-17","label":"Batteria · 17","x":0.51,"y":0.64,"width":0.18,"height":0.05},
+    {"id":"trackpad-18","label":"Trackpad · 18","x":0.30,"y":0.64,"width":0.18,"height":0.05},
+    {"id":"io-board","label":"Scheda I/O","x":0.01,"y":0.03,"width":0.10,"height":0.04}
+  ]
+}

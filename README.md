@@ -4,7 +4,9 @@ Local-first, chat-first computer repair assistant for Windows x64, built with C#
 
 ## Build and launch
 
-`TechForge.slnx` is the complete solution, including both application and diagnostic tests. The smaller [diagnostic solution](docs/diagnostics-v2/TechForge.Diagnostics.slnx) remains available for focused diagnostic work; its tests are already included in the complete solution and must not be counted twice.
+`TechForge.slnx` is the complete solution, including application, diagnostic and Workbench UI tests. The smaller [diagnostic solution](docs/diagnostics-v2/TechForge.Diagnostics.slnx) remains available for focused diagnostic work; its tests are already included in the complete solution and must not be counted twice.
+
+The portable client's [workspace layout](docs/WORKSPACE_LAYOUT.md) keeps the case, device and chat visible together. It now includes continuous monitoring, configurable isolated RAM/CPU suites with exact approval and concurrent monitoring, public [model/manual retrieval](docs/DEVICE_REFERENCE_CATALOG.md), a dedicated phone chat/photo presentation and two original [documented model profiles](docs/DEVICE_DIAGRAM_RESEARCH.md). Physical-device/TLS and full diagnostic acceptance remain separate from automated tests. Current diagnostic verification, packaging and limitations are recorded in [the hardware checkpoint](docs/HARDWARE_CHECKPOINT_20261206.md) and [the operation guide](docs/HARDWARE_VERIFICATION.md). The [earlier delivery report](docs/CHECKPOINT_20261206.md) remains historical. The consolidation figures below describe the earlier checkpoint.
 
 The December 2026 consolidation includes development through notebook optimization. The complete Debug build passed with zero warnings/errors and **449/449 automated tests passed** (202 application, 247 diagnostic). This is development verification, not physical-device acceptance or a production release. See [repository consolidation](docs/REPOSITORY_MAINTENANCE.md) and the [pending Alpha acceptance plan](docs/ALPHA_ACCEPTANCE_PLAN.md). Earlier verification figures below are historical milestone records.
 

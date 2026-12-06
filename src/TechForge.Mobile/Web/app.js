@@ -2,6 +2,8 @@
 const $=id=>document.getElementById(id);
 let session=null,current=null,source=null,csrf='',review=null,pendingMessage=null,pendingCase=null,pendingUpload=null,refreshing=false,refreshAgain=false,poll=null,latestTrigger=null,uploadAbort=null;
 const selectedImages=new Set();
+function applyCapturePresentation(){const capture=location.pathname.startsWith('/capture')||session?.profile===2;document.body.classList.toggle('capture',capture);if(capture&&window.matchMedia('(max-width:800px)').matches)$('technician-controls').open=false;$('brand-subtitle').textContent=capture?'CHAT E FOTO / IL TUO LABORATORIO':'HUB / CONVERSAZIONI TECNICHE';document.title=capture?'TechForge · Chat e foto':'TechForge · Hub';}
+applyCapturePresentation();
 function notice(text){$('notice').textContent=text||'';}
 async function api(path,body,options={}){
  const headers={'X-TechForge-CSRF':csrf,...options.headers};
@@ -14,9 +16,9 @@ async function api(path,body,options={}){
 function reset(){source?.close();source=null;uploadAbort?.abort();clearTimeout(poll);session=null;current=null;csrf='';review=null;pendingMessage=null;pendingCase=null;pendingUpload=null;selectedImages.clear();$('case-select').replaceChildren(new Option('Seleziona conversazione',''));$('case-title').value='';$('device-name').value='';$('case-heading').textContent='Seleziona una lavorazione';$('case-reference').textContent='CONVERSAZIONE CONDIVISA';for(const id of ['session-label','request-status','review-info','review-instructions'])$(id).textContent='';$('photo').value='';$('camera').value='';$('review').close();$('workspace').hidden=true;$('pairing').hidden=false;for(const id of ['history','attachments','memory','stream-text','review-images','review-evidence','review-user','message']){const el=$(id);if(el instanceof HTMLTextAreaElement)el.value='';else el.replaceChildren();}$('connection').textContent='Dispositivo disconnesso';}
 async function checkSession(){
  try{session=await api('/session');csrf=session.csrf;if(!session.approved){$('pair-status').textContent='Richiesta inviata. Approva su Hub il dispositivo: '+session.name;$('pairing').hidden=false;$('workspace').hidden=true;poll=setTimeout(checkSession,1500);return;}
- $('pairing').hidden=true;$('workspace').hidden=false;$('technician-controls').hidden=session.profile!==0;
- $('session-label').textContent=session.name+' · '+(session.profile===0?'Tecnico':'Una sola lavorazione')+' · scade '+new Date(session.expiresAt).toLocaleString('it-IT');$('connection').textContent='Autorizzato su Hub';
- if(session.profile===0)await loadCases();else await openCase(session.caseId);
+ $('pairing').hidden=true;$('workspace').hidden=false;applyCapturePresentation();$('technician-controls').hidden=![0,2].includes(session.profile);
+ $('session-label').textContent=session.name+' · '+(session.profile===2?'Telefono · chat e foto':session.profile===0?'Tecnico':'Una sola lavorazione')+' · scade '+new Date(session.expiresAt).toLocaleString('it-IT');$('connection').textContent='Autorizzato su Hub';
+ if([0,2].includes(session.profile))await loadCases();else await openCase(session.caseId);
  }catch(e){if(session)notice(e.message);}
 }
 $('pair-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/pair',{code:$('pair-code').value,name:$('device-name').value.trim()});$('pair-code').value='';await checkSession();}catch(err){$('pair-status').textContent=err.message;}});
@@ -26,8 +28,8 @@ $('refresh').addEventListener('click',()=>loadCases().catch(e=>notice(e.message)
 $('case-select').addEventListener('change',()=>{if($('case-select').value)openCase($('case-select').value).catch(e=>notice(e.message));});
 $('create-form').addEventListener('submit',async e=>{e.preventDefault();try{pendingCase??={submissionId:crypto.randomUUID(),title:$('case-title').value.trim()};const item=await api('/cases',pendingCase);pendingCase=null;$('case-title').value='';await loadCases();await openCase(item.id);$('photo').focus();notice('Conversazione creata. Puoi fotografare un ordine o aggiungere una nota.');}catch(err){notice(err.message);}});
 async function openCase(id){
- if(current?.id!==id&&$('message').value.trim()){notice('Salva la bozza prima di cambiare conversazione.');if(session.profile===0)$('case-select').value=current?.id||'';return;}
- source?.close();selectedImages.clear();current=await api('/cases/'+id);if(session.profile===0)$('case-select').value=id;renderCase();
+ if(current?.id!==id&&$('message').value.trim()){notice('Salva la bozza prima di cambiare conversazione.');if([0,2].includes(session.profile))$('case-select').value=current?.id||'';return;}
+ source?.close();selectedImages.clear();current=await api('/cases/'+id);if([0,2].includes(session.profile))$('case-select').value=id;renderCase();
  source=new EventSource('/api/events?caseId='+encodeURIComponent(id));
  source.onmessage=event=>{const value=JSON.parse(event.data);if(value.caseId!==current?.id)return;if(value.type==='progress'&&value.progress){current.running=value.progress.stage!=='Richiesta terminata';$('cancel').disabled=!current.running;$('request-status').textContent=value.progress.stage;$('stream').hidden=!value.progress.text;$('stream-text').textContent=value.progress.text;}
  if(value.type==='status'&&value.progress){$('request-status').textContent=value.progress.stage;notice(value.progress.stage);}

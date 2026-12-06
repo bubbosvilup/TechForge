@@ -1,0 +1,29 @@
+{
+  "updatedAtUtc": "2026-12-06T14:59:09Z",
+  "devices": 4215,
+  "sources": 3242,
+  "byManufacturer": {
+    "HP": 2368,
+    "ASUS": 539,
+    "Dell": 1308
+  },
+  "byKind": {
+    "Desktop": 822,
+    "Workstation": 81,
+    "Motherboard": 242,
+    "Notebook": 2388,
+    "AllInOne": 267,
+    "UnknownComputer": 415
+  },
+  "byIdentityCoverage": {
+    "SourceListed": 4136,
+    "PageVerified": 79
+  },
+  "withDocumentLinks": 539,
+  "verifiedInteriorLayouts": 0,
+  "crawl": {
+    "responses": 951,
+    "TimeoutError": 49,
+    "HTTPError": 1
+  }
+}

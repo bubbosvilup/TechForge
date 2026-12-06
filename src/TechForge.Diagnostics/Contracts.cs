@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace TechForge.Diagnostics;
 
-public enum SideEffect { PassiveObservation, BoundedMonitoring, ActiveDiagnosticOperation, ResourceIntensiveOperation, SystemModifyingOperation }
+public enum SideEffect { PassiveObservation, BoundedMonitoring, ActiveDiagnosticOperation, ResourceIntensiveOperation, SystemModifyingOperation, ContinuousMonitoring }
 public enum CompletionState { Completed, Partial, Cancelled, TimedOut, Rejected, Failed }
 public enum ValueOrigin { Measured, Reported, Derived, Unavailable }
 public enum MeasurementAvailability { Available, Missing, Invalid, Unsupported, AccessDenied }
@@ -49,7 +49,8 @@ public sealed record DiagnosticResult(string ToolId, int ContractVersion, Guid E
     IReadOnlyList<Finding> Findings, IReadOnlyList<string> Limitations,
     IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings,
     JsonElement? RawOutput = null, HardwareAccessProfile AccessProfile = HardwareAccessProfile.Standard,
-    IReadOnlyList<BackendCapability>? BackendCapabilities = null, StorageReport? Storage = null, BenchmarkOutput? Benchmark = null);
+    IReadOnlyList<BackendCapability>? BackendCapabilities = null, StorageReport? Storage = null, BenchmarkOutput? Benchmark = null,
+    TechForge.Core.VerificationSnapshot? Verification = null);
 
 public static class DiagnosticJson
 {

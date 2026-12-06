@@ -1,0 +1,21 @@
+{
+  "updatedAtUtc": "2026-12-06T14:07:05Z",
+  "devices": 120,
+  "sources": 8,
+  "byManufacturer": {
+    "Apple": 120
+  },
+  "byKind": {
+    "Notebook": 73,
+    "AllInOne": 30,
+    "Desktop": 17
+  },
+  "byIdentityCoverage": {
+    "PageVerified": 120
+  },
+  "withDocumentLinks": 119,
+  "verifiedInteriorLayouts": 0,
+  "crawl": {
+    "responses": 8
+  }
+}

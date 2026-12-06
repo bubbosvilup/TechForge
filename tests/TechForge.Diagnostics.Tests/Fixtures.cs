@@ -73,7 +73,7 @@ internal static class Fixture
 {
     public static JsonElement Json(string json = "{}") => JsonDocument.Parse(json).RootElement.Clone();
     public static DiagnosticEngine Engine(FixtureBackend? backend = null, FixtureInventory? inventory = null, IExecutionEnvironment? environment = null) =>
-        new(new([new InventoryTool(inventory ?? new()), new SensorsTool(backend ?? new(), false), new SensorsTool(backend ?? new(), true)]), environment ?? new TestEnvironment());
+        new(new([new InventoryTool(inventory ?? new()), new SensorsTool(backend ?? new(), false), new SensorsTool(backend ?? new(), true), new LiveSensorsTool(backend ?? new())]), environment ?? new TestEnvironment());
     public const string Monitor = "hardware.sensors.monitor";
     public const string Snapshot = "hardware.sensors.snapshot";
 }

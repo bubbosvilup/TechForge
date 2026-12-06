@@ -205,7 +205,7 @@ public sealed class AdvancedBackendTests
     }
     [Fact] public async Task FilteredRowsKeepSelectionAndIdentityAcrossSearchChanges()
     {
-        var vm = new DiagnosticCenterViewModel(Fixture.Engine(), new FixtureInteraction { Approve = true }) { MaxSamples = "1" };
+        var vm = new DiagnosticCenterViewModel(Fixture.Engine(), new FixtureInteraction { Approve = true }) { LimitedMonitoring = true, MaxSamples = "1" };
         await vm.StartMonitoringCommand.ExecuteAsync(null);
         var row = Assert.Single(vm.Sensors); row.IsGraphed = true;
         vm.Search = "hidden"; Assert.Empty(vm.Sensors); Assert.Single(vm.GraphSeries);

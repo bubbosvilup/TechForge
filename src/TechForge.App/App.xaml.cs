@@ -18,6 +18,11 @@ public partial class App : Application
             services.Configure<LocalDataOptions>(context.Configuration.GetSection("LocalData"));
             services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<LocalDataOptions>>().Value);
             services.AddSingleton<SqliteRepairRepository>();
+            services.Configure<DeviceReferenceCatalogOptions>(context.Configuration.GetSection("DeviceReferenceCatalog"));
+            services.AddSingleton(provider => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<DeviceReferenceCatalogOptions>>().Value);
+            services.AddSingleton<IDeviceReferenceCatalog, DeviceReferenceCatalog>();
+            services.AddSingleton<IManufacturerDocumentation>(provider => new ManufacturerDocumentation(
+                provider.GetRequiredService<IDeviceReferenceCatalog>(), provider.GetRequiredService<LocalDataOptions>()));
             services.AddSingleton<IConversationImportStore>(p=>p.GetRequiredService<SqliteRepairRepository>());
             services.AddSingleton<ConversationImportParser>();
             services.AddSingleton<ConversationImportService>();

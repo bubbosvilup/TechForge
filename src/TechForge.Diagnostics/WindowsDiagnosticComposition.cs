@@ -15,6 +15,9 @@ public sealed record WindowsDiagnosticComposition(DiagnosticEngine Engine, Bench
             new InventoryTool(new WindowsHardwareInventory()),
             new SensorsTool(sensors, false),
             new SensorsTool(sensors, true),
+            new LiveSensorsTool(sensors),
+            new MemoryPatternTool(),
+            new HardwareVerificationTool(true), new HardwareVerificationTool(false),
             .. StorageTool.Create(storage),
             .. BenchmarkTool.Create(benchmarks)
         ]), new WindowsExecutionEnvironment());

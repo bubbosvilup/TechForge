@@ -1,5 +1,7 @@
 <Solution>
+  <Project Path="../../src/TechForge.Core/TechForge.Core.csproj" />
   <Project Path="../../src/TechForge.Diagnostics/TechForge.Diagnostics.csproj" />
+  <Project Path="../../src/TechForge.Diagnostics.Worker/TechForge.Diagnostics.Worker.csproj" />
   <Project Path="../../src/TechForge.Diagnostics.Center/TechForge.Diagnostics.Center.csproj" />
   <Project Path="../../tests/TechForge.Diagnostics.Tests/TechForge.Diagnostics.Tests.csproj" />
 </Solution>

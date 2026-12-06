@@ -10,4 +10,5 @@ public interface IDiagramContext : INotifyPropertyChanged
     DiagnosticSequence Sequence { get; }
     Task StartSequenceAsync();
     ComponentPresentation? SelectedComponent { get; set; }
+    DeviceProductIdentity? ProductIdentity => null;
 }

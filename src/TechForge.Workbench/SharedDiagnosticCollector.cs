@@ -35,7 +35,7 @@ internal sealed class SharedDiagnosticCollector(DiagnosticEngine engine, IDiagno
                 disk.Interface == "SATA" && GetExecutionPrivilege() != DiagnosticPrivilege.Elevated
                     ? "SMART ATA richiede privilegi amministrativi. È disponibile la lettura Windows." : null;
         }
-        var output = await ExecuteAsync(operation, component, token, directUnavailable, thermalProgress);
+        var output = await ExecuteAsync(operation, component, token, directUnavailable, thermalProgress, permit.Operation.Parameters);
         if (operation.Id == "storage" && output.TryGetProperty("PhysicalDisks", out var disks))
             inventory = (permit.CaseId, permit.SessionId,
                 Guid.Parse(output.GetProperty("Acquisition")[0].GetProperty("ExecutionId").GetString()!),
@@ -45,23 +45,25 @@ internal sealed class SharedDiagnosticCollector(DiagnosticEngine engine, IDiagno
     }
 
     private async Task<JsonElement> ExecuteAsync(DiagnosticCapability operation, DiagnosticComponentReference? component, CancellationToken token,
-        string? directUnavailable = null, IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null)
+        string? directUnavailable = null, IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null, JsonElement? configuredInput = null)
     {
         if (operation.EngineOperationId == operation.Id && component is null)
             return await supplementary.CollectAsync(operation.Id, token);
 
-        var monitoring = operation.SideEffects == "BoundedMonitoring";
-        var parameters = monitoring
+        var monitoring = operation.SideEffects is "BoundedMonitoring" or "ContinuousMonitoring";
+        var parameters = operation.IsConfiguredVerification ? configuredInput ?? throw new ArgumentException("Exact verification plan required.") : operation.IsContinuousMonitoring
+            ? DiagnosticJson.Element(new { accessProfile = "Standard", sensorType = "Temperature", intervalMilliseconds = 1000 }) : monitoring
             ? DiagnosticJson.Element(new { accessProfile = "Standard", sensorType = "Temperature", intervalMilliseconds = 1000, durationSeconds = 5, maxSamples = 5 })
             : component is null ? DiagnosticRunner.Empty : DiagnosticJson.Element(new { diskId = component.ComponentId.ToString("D") });
         // The runner reaches this adapter only after the Workbench has approved the exact wire operation.
         var engineOperation = directUnavailable is null ? operation.EngineOperationId : "storage.inspect";
-        var grant = monitoring || engineOperation == "storage.smart.read" ? engine.ApproveOperation(engineOperation, parameters) : null;
-        var progress = monitoring ? thermalProgress : null;
+        var grant = monitoring || operation.IsConfiguredVerification || engineOperation is "storage.smart.read" or MemoryPatternTool.Id ? engine.ApproveOperation(engineOperation, parameters) : null;
+        var progress = monitoring || operation.IsConfiguredVerification ? thermalProgress : null;
         var result = await engine.ExecuteAsync(engineOperation, parameters, grant, progress, token);
         progress?.Report(result);
-        token.ThrowIfCancellationRequested();
-        if (result.State is not (CompletionState.Completed or CompletionState.Partial))
+        if (!operation.PreservesPartialEvidence) token.ThrowIfCancellationRequested();
+        if (result.State is not (CompletionState.Completed or CompletionState.Partial) &&
+            !(operation.PreservesPartialEvidence && (result.Sensors.Count > 0 || result.Verification is not null)))
             return DiagnosticRunner.Empty;
 
         var tables = new Dictionary<string, List<Dictionary<string, string>>>();
@@ -86,7 +88,17 @@ internal sealed class SharedDiagnosticCollector(DiagnosticEngine engine, IDiagno
         Add("Acquisition", new() { ["ExecutionId"] = result.ExecutionId.ToString(), ["State"] = result.State.ToString(),
             ["TransportTruncated"] = "false", ["Errors"] = result.Errors.Count.ToString(CultureInfo.InvariantCulture),
             ["Source"] = Bounded(string.Join(", ", result.Sources)) });
-        if (result.Storage is { } storage)
+        if (result.Verification is { } verification)
+        {
+            Add("Verification", new() { ["RequestId"] = verification.RequestId.ToString("D"), ["State"] = verification.State,
+                ["Backend"] = verification.Backend, ["RequestedBytes"] = verification.RequestedBytes.ToString(CultureInfo.InvariantCulture),
+                ["AllocatedBytes"] = verification.AllocatedBytes.ToString(CultureInfo.InvariantCulture), ["ComparedBytes"] = verification.ComparedBytes.ToString(CultureInfo.InvariantCulture),
+                ["CompletedPasses"] = verification.CompletedPasses.ToString(CultureInfo.InvariantCulture), ["CompletedOperations"] = verification.CompletedOperations.ToString(CultureInfo.InvariantCulture),
+                ["Mismatches"] = verification.Mismatches.ToString(CultureInfo.InvariantCulture), ["FirstMismatchByteOffset"] = verification.FirstMismatchByteOffset?.ToString(CultureInfo.InvariantCulture) ?? "",
+                ["NonPaged"] = verification.NonPaged ? "true" : "false", ["Phase"] = verification.Phase,
+                ["Cleanup"] = verification.Cleanup, ["UnavailableReason"] = verification.UnavailableReason ?? "" });
+        }
+        else if (result.Storage is { } storage)
         {
             foreach (var disk in storage.Disks)
             {

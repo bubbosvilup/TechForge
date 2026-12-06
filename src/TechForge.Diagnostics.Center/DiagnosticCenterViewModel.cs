@@ -66,6 +66,16 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     [ObservableProperty] private ComponentPresentation? selectedComponent;
     public bool HasComponents => Components.Count > 0;
     public string ComputerSummary => HardwareDisplay.ComputerName(_inventory);
+    public DeviceProductIdentity? ProductIdentity
+    {
+        get
+        {
+            string? Value(string label) => _inventory?.Observations.FirstOrDefault(observation =>
+                observation.Label == label && observation.Availability == MeasurementAvailability.Available)?.Value?.ToString();
+            return Value("Computer manufacturer") is { } manufacturer && Value("Computer model") is { } model
+                ? new(manufacturer, model) : null;
+        }
+    }
     public bool HasInventory => _inventory?.Hardware.Count > 0;
     public string MemorySummary => Components.FirstOrDefault(c => c.Category == "Memory")?.Model ?? "";
     public string SystemSummary => string.Join(" · ", new[] { Components.FirstOrDefault(c => c.Category == "Cpu")?.Model, MemorySummary }.Where(s => !string.IsNullOrEmpty(s)));
@@ -112,6 +122,8 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     [ObservableProperty] private string limitations = "Standard: letture Windows. Le letture GPU avanzate richiedono conferma locale. Accesso di basso livello bloccato.";
     [ObservableProperty] private string overview = "Premere Raccogli per leggere l’inventario e uno snapshot. Nessun dato hardware viene raccolto all’avvio.";
     [ObservableProperty] private string durationSeconds = "10";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MonitoringActionLabel))] private bool limitedMonitoring;
+    public string MonitoringActionLabel => LimitedMonitoring ? "Avvia monitoraggio limitato" : "Avvia monitoraggio continuo";
     [ObservableProperty] private string intervalMilliseconds = "1000";
     [ObservableProperty] private string maxSamples = "600";
     [ObservableProperty] private string outputBudgetBytes = "1048576";
@@ -213,26 +225,33 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
     {
         try
         {
-            var input = DiagnosticJson.Element(new
+            var parameters = new Dictionary<string, object?>
             {
-                accessProfile = AccessProfile.ToString(),
-                hardwareCategory = Category is "Tutte" or "Firmware" ? null : Category,
-                sensorType = SensorType == "Tutti" ? null : SensorType,
-                hardwareIds = SelectedHardwareId is null ? Array.Empty<string>() : [SelectedHardwareId],
-                sensorIds = _graphed.Order(StringComparer.Ordinal).ToArray(),
-                intervalMilliseconds = int.Parse(IntervalMilliseconds), durationSeconds = int.Parse(DurationSeconds),
-                maxSamples = int.Parse(MaxSamples), outputBudgetBytes = int.Parse(OutputBudgetBytes)
-            });
-            input = WithoutNulls(input);
-            _engine.Registry.Get("hardware.sensors.monitor").Validate(input);
-            var scope = $"{Scope} Monitoraggio locale: {DurationSeconds} s, intervallo {IntervalMilliseconds} ms, Categoria {Category}; tipo {SensorType}; hardware {SelectedHardwareLabel}. Sensori selezionati: {_graphed.Count} (zero = tutti nel filtro). Nessun carico artificiale. Avviare?";
+                ["accessProfile"] = AccessProfile.ToString(),
+                ["hardwareCategory"] = Category is "Tutte" or "Firmware" ? null : Category,
+                ["sensorType"] = SensorType == "Tutti" ? null : SensorType,
+                ["hardwareIds"] = SelectedHardwareId is null ? Array.Empty<string>() : new[] { SelectedHardwareId },
+                ["sensorIds"] = _graphed.Order(StringComparer.Ordinal).ToArray(),
+                ["intervalMilliseconds"] = int.Parse(IntervalMilliseconds)
+            };
+            if (LimitedMonitoring)
+            {
+                parameters["durationSeconds"] = int.Parse(DurationSeconds);
+                parameters["maxSamples"] = int.Parse(MaxSamples);
+                parameters["outputBudgetBytes"] = int.Parse(OutputBudgetBytes);
+            }
+            var input = WithoutNulls(DiagnosticJson.Element(parameters));
+            string tool = LimitedMonitoring ? "hardware.sensors.monitor" : "hardware.sensors.live";
+            _engine.Registry.Get(tool).Validate(input);
+            string duration = LimitedMonitoring ? DurationSeconds + " s" : "fino a Ferma, interruzione o chiusura dell’app; ultimi 300 punti per sensore";
+            var scope = $"{Scope} Monitoraggio locale: {duration}, intervallo {IntervalMilliseconds} ms, Categoria {Category}; tipo {SensorType}; hardware {SelectedHardwareLabel}. Sensori selezionati: {_graphed.Count} (zero = tutti nel filtro). Nessun carico artificiale. Avviare?";
             if (!_interaction.ConfirmMonitoring(scope)) return;
-            var approval = _engine.ApproveMonitoring("hardware.sensors.monitor", input);
-            await RunAsync(async token => Apply(await _engine.ExecuteAsync("hardware.sensors.monitor", input, approval,
+            var approval = _engine.ApproveMonitoring(tool, input);
+            await RunAsync(async token => Apply(await _engine.ExecuteAsync(tool, input, approval,
                 new OrderedProgress(Apply), token)));
         }
         catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
-        { Status = "Parametri non validi: durata 1–300 s, intervallo 500–10000 ms, campioni 1–600, budget 16384–2097152 byte. Scegliere una categoria sensori valida."; }
+        { Status = "Parametri non validi: intervallo 500–10000 ms. Per la sessione limitata: durata 1–300 s, campioni 1–600, budget 16384–2097152 byte. Scegliere una categoria sensori valida."; }
     }
     private JsonElement SnapshotInput() => WithoutNulls(DiagnosticJson.Element(new { accessProfile = AccessProfile.ToString(), hardwareCategory = Category is "Tutte" or "Firmware" ? null : Category,
         sensorType = SensorType == "Tutti" ? null : SensorType, hardwareIds = SelectedHardwareId is null ? Array.Empty<string>() : [SelectedHardwareId] }));
@@ -253,16 +272,16 @@ public sealed partial class DiagnosticCenterViewModel : ObservableObject, IDiagr
         var input = DiagnosticJson.Element(new
         {
             accessProfile = AccessProfile.ToString(), sensorType = "Temperature",
-            intervalMilliseconds = interval * 1000, durationSeconds = 300, maxSamples = 300 / interval
+            intervalMilliseconds = interval * 1000
         });
-        if (!_interaction.ConfirmMonitoring($"{Scope} Temperature per un massimo di 5 minuti, ogni {interval} s. Avviare?"))
+        if (!_interaction.ConfirmMonitoring($"{Scope} Temperature fino a Interrompi o alla chiusura dell’app, ogni {interval} s. Storico limitato agli ultimi 300 campioni per sensore. Avviare?"))
             return;
         token.ThrowIfCancellationRequested();
-        var approval = _engine.ApproveMonitoring("hardware.sensors.monitor", input);
+        var approval = _engine.ApproveMonitoring(LiveSensorsTool.Id, input);
         await RunAsync(async active =>
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(active, token);
-            progress.Report(await _engine.ExecuteAsync("hardware.sensors.monitor", input, approval, progress, linked.Token));
+            progress.Report(await _engine.ExecuteAsync(LiveSensorsTool.Id, input, approval, progress, linked.Token));
         });
     }
 

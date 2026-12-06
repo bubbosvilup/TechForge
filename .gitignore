@@ -20,3 +20,5 @@ secrets.json
 *.key
 artifacts/
 **/ai-hub.dpapi*
+**/__pycache__/
+*.py[cod]

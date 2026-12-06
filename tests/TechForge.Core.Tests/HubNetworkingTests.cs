@@ -37,7 +37,8 @@ public sealed partial class HubNetworkingTests:IAsyncLifetime
     {
         sessions=new(clock);database=new(new(){DirectoryPath=root});repository=new ObservableRepository(database,events);attachments=new(repository,new(){DirectoryPath=root});
         configuration=new(new Store());await configuration.SaveCredentialAsync("OpenAI","synthetic-not-a-real-key");await configuration.SaveAsync(new(){Provider="OpenAI",EnableOpenAiApi=true,Model="synthetic",AutomaticMemory=false,ExternalConsent=true});
-        engine=new(repository,database,configuration,[provider],new(repository,attachments));server=new(repository,attachments,engine,sessions,events,clock);
+        engine=new(repository,database,configuration,[provider],new(repository,attachments));server=new(repository,attachments,engine,sessions,events,clock,
+            new DeviceReferenceCatalog(new(){DirectoryPath=Path.Combine(root,"catalog-sources")},new(){DirectoryPath=root}));
         await repository.InitializeAsync();first=await repository.SaveAsync(new(){Title="Synthetic repair A"});second=await repository.SaveAsync(new(){Title="Synthetic unrelated B"});
         options=new(){Port=FreePort()};await server.StartAsync(options);anonymous=Client();
     }

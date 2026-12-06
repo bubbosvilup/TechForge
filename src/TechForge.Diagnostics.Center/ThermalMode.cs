@@ -34,7 +34,6 @@ public sealed class ThermalMode : INotifyPropertyChanged
     public void Show(bool visible)
     {
         IsVisible = visible;
-        if (!visible) Stop();
         Changed();
     }
 

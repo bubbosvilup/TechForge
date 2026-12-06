@@ -11,6 +11,27 @@ namespace TechForge.Diagnostics.Center;
 
 public partial class ComponentTopology : UserControl
 {
+    public static readonly DependencyProperty DiagramOnlyProperty = DependencyProperty.Register(
+        nameof(DiagramOnly), typeof(bool), typeof(ComponentTopology),
+        new PropertyMetadata(false, (sender, _) => ((ComponentTopology)sender).RefreshPresentationMode()));
+    public bool DiagramOnly { get => (bool)GetValue(DiagramOnlyProperty); set => SetValue(DiagramOnlyProperty, value); }
+    public static readonly DependencyProperty ZoomProperty = DependencyProperty.Register(nameof(Zoom), typeof(double),
+        typeof(ComponentTopology), new PropertyMetadata(1d, (sender, _) => ((ComponentTopology)sender).RefreshPresentationMode()),
+        value => value is double zoom && double.IsFinite(zoom) && zoom is >= 1 and <= 3);
+    public double Zoom { get => (double)GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
+
+    private void RefreshPresentationMode()
+    {
+        if (Operations is null) return;
+        Operations.Visibility = SequenceLog.Visibility = DiagramOnly ? Visibility.Collapsed : Visibility.Visible;
+        double height = Math.Max(80, ActualHeight - Math.Max(42, LayoutCaption.DesiredSize.Height));
+        DiagramViewport.MaxHeight = DiagramOnly ? height : double.PositiveInfinity;
+        DiagramViewport.HorizontalScrollBarVisibility = DiagramViewport.VerticalScrollBarVisibility =
+            DiagramOnly ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        Schematic.MaxHeight = DiagramOnly ? height * Zoom : double.PositiveInfinity;
+        Schematic.MaxWidth = DiagramOnly ? Math.Max(80, ActualWidth) * Zoom : double.PositiveInfinity;
+        RefreshThermal();
+    }
     private IDiagramContext? _viewModel;
     private readonly List<(Button Button, ComponentPresentation Component, ComponentPresentation? Group)> _nodes = [];
     private readonly List<(ComponentPresentation Component, StackPanel Overview, TextBlock Temperature)> _labels = [];
@@ -20,7 +41,8 @@ public partial class ComponentTopology : UserControl
     private const double WideThreshold = 700;
     public ComponentTopology()
     {
-        InitializeComponent(); SizeChanged += (_, _) => { if (IsLoaded && _wide != (ActualWidth >= WideThreshold)) Rebuild(); }; Loaded += (_, _) => Attach(); Unloaded += (_, _) => Detach();
+        InitializeComponent(); SizeChanged += (_, _) => { RefreshPresentationMode(); if (IsLoaded && _wide != (ActualWidth >= WideThreshold)) Rebuild(); }; Loaded += (_, _) => Attach(); Unloaded += (_, _) => Detach();
+        LayoutCaption.SizeChanged += (_, _) => RefreshPresentationMode();
         DataContextChanged += (_, _) => { Detach(); if (IsLoaded) Attach(); };
     }
     private void Attach()
@@ -46,6 +68,9 @@ public partial class ComponentTopology : UserControl
     {
         Board.Children.Clear(); _nodes.Clear(); _labels.Clear();
         var components = _viewModel?.Components.ToArray() ?? [];
+        LayoutCaption.Text = "Schema logico · posizioni illustrative";
+        LayoutCaption.ToolTip = null;
+        if (TryRebuildDocumented(components)) { Highlight(); RefreshThermal(); RefreshSequence(); return; }
         var gpus = components.Where(c => c.Category == "Gpu").ToArray();
         var cpus = components.Where(c => c.Category == "Cpu").ToArray();
         var peripherals = components.Where(c => c.Category is not ("Cpu" or "Memory" or "Gpu" or "Motherboard")).ToArray();
@@ -91,14 +116,14 @@ public partial class ComponentTopology : UserControl
         }
         Highlight(); RefreshThermal(); RefreshSequence();
     }
-    private void AddNode(ComponentPresentation component, double x, double y, double width, double height, bool illustrated, ComponentPresentation? group = null)
+    private void AddNode(ComponentPresentation component, double x, double y, double width, double height, bool illustrated, ComponentPresentation? group = null, bool compact = false)
     {
         var button = new Button { Style = (Style)Resources["SchematicButton"], DataContext = component, Width = width, Height = height, ToolTip = component.Model, VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(button, component.Title + ": " + component.Model);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         if (group is null && component.Category is not ("Storage" or "Gpu"))
-            text.Children.Add(new TextBlock { Text = component.Title, FontSize = 16, Foreground = Brush("#A8C9BB") });
-        var title = new TextBlock { Text = component.Model, FontSize = component.Category == "Memory" ? 28 : 24, FontWeight = FontWeights.SemiBold, TextWrapping = component.Category == "Gpu" ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 3, 0, 3) };
+            text.Children.Add(new TextBlock { Text = component.Title, FontSize = compact ? 14 : 16, Foreground = Brush("#A8C9BB") });
+        var title = new TextBlock { Text = component.Model, FontSize = compact ? 20 : component.Category == "Memory" ? 28 : 24, FontWeight = FontWeights.SemiBold, TextWrapping = component.Category == "Gpu" ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 3, 0, 3) };
         text.Children.Add(title);
         if (group is not null)
         {
@@ -106,12 +131,12 @@ public partial class ComponentTopology : UserControl
             if (component.CapacityText.Length > 0) title.Text = component.CapacityText;
         }
         if (component.Category == "Cpu" && component.Essentials.FirstOrDefault() is { } cores)
-            text.Children.Add(new TextBlock { Text = cores, FontSize = 16 });
+            text.Children.Add(new TextBlock { Text = cores, FontSize = compact ? 13 : 16 });
         if (component.Category == "Storage")
         {
-            text.Children.Add(new TextBlock { Text = component.CapacityText + "  " + component.VolumeLetters,
+            if (component.CapacityText.Length > 0 || component.VolumeLetters.Length > 0) text.Children.Add(new TextBlock { Text = component.CapacityText + "  " + component.VolumeLetters,
                 FontSize = 17, TextTrimming = TextTrimming.CharacterEllipsis });
-            text.Children.Add(new TextBlock { Text = component.MediaLabel, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (component.MediaLabel.Length > 0) text.Children.Add(new TextBlock { Text = component.MediaLabel, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
             foreach (var volume in component.Volumes.Where(volume => volume.UsageKnown).Take(2))
             {
                 var usage = new ProgressBar { Height = 4, Maximum = 100, Value = volume.UsedPercent,
@@ -121,7 +146,7 @@ public partial class ComponentTopology : UserControl
                 text.Children.Add(usage);
             }
         }
-        if (component.Category == "Memory") text.Children.Add(new TextBlock { Text = component.ModuleSummary, FontSize = 18, Foreground = Brush("#CADBD4") });
+        if (component.Category == "Memory" && component.ModuleSummary.Length > 0) text.Children.Add(new TextBlock { Text = component.ModuleSummary, FontSize = compact ? 13 : 18, Foreground = Brush("#CADBD4") });
         var overview = text;
         text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(overview);
@@ -136,7 +161,7 @@ public partial class ComponentTopology : UserControl
         thermal.Children.Add(temperature);
         text.Children.Add(thermal);
         _labels.Add((component, overview, temperature));
-        var state = new TextBlock { FontSize = 15, Margin = new(0, 3, 0, 0) }; state.SetBinding(TextBlock.TextProperty, new Binding(nameof(ComponentPresentation.HealthText))); state.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(ComponentPresentation.StateColor))); if (group is null && component.Category != "Motherboard") text.Children.Add(state);
+        var state = new TextBlock { FontSize = compact ? 13 : 15, Margin = new(0, 3, 0, 0) }; state.SetBinding(TextBlock.TextProperty, new Binding(nameof(ComponentPresentation.HealthText))); state.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(ComponentPresentation.StateColor))); if (group is null && component.Category != "Motherboard") text.Children.Add(state);
         var activity = new TextBlock { FontSize = 13, Foreground = Brush("#84CBFF") };
         activity.SetBinding(TextBlock.TextProperty, new Binding(nameof(ComponentPresentation.ExecutionNotice)));
         var activityStyle = new Style(typeof(TextBlock));
@@ -233,7 +258,8 @@ public partial class ComponentTopology : UserControl
         if (_viewModel is null) return;
         var mode = _viewModel.Thermal;
         var visibility = mode.IsVisible ? Visibility.Visible : Visibility.Collapsed;
-        ThermalDetails.Visibility = ThermalStatus.Visibility = Start.Visibility = Stop.Visibility = Interval.Visibility = visibility;
+        ThermalDetails.Visibility = DiagramOnly ? Visibility.Collapsed : visibility;
+        ThermalStatus.Visibility = Start.Visibility = Stop.Visibility = Interval.Visibility = visibility;
         Overview.IsEnabled = mode.IsVisible;
         Temperatures.IsEnabled = !mode.IsVisible;
         Start.IsEnabled = !_viewModel.Sequence.Busy && !mode.Busy && mode.Collect is not null;

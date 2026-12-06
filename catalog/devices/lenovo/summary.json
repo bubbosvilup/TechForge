@@ -1,0 +1,21 @@
+{
+  "updatedAtUtc": "2026-12-06T15:01:31Z",
+  "devices": 140,
+  "sources": 4,
+  "byManufacturer": {
+    "Lenovo": 140
+  },
+  "byKind": {
+    "Desktop": 43,
+    "Notebook": 88,
+    "Workstation": 9
+  },
+  "byIdentityCoverage": {
+    "DocumentVerified": 140
+  },
+  "withDocumentLinks": 140,
+  "verifiedInteriorLayouts": 0,
+  "crawl": {
+    "responses": 4
+  }
+}

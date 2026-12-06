@@ -19,7 +19,7 @@ public sealed partial class HubServer
             var device = Device(context);
             RequireRepair(device, caseId);
             var item = await Case(device, caseId, context.RequestAborted);
-            if (input.Length > DiagnosticRegistry.Available.Count + DiagnosticRegistry.SelectedStorage.Count)
+            if (input.Length > DiagnosticRegistry.Available.Count + DiagnosticRegistry.SelectedStorage.Count + DiagnosticRegistry.ConfiguredTests.Count)
                 throw new ArgumentException("Troppe capacità.");
             foreach (var operation in input)
                 DiagnosticRegistry.Require(operation);
@@ -88,7 +88,11 @@ public sealed partial class HubServer
                 if (diagnosticPermits.Values.Count(x => x.SessionId == device.Id) + input.Operations.Length > 28)
                     throw new HubAccessException(429, "Troppe operazioni diagnostiche in attesa.");
                 RequireRepair(device, caseId);
-                var expiry = investigation is null ? now.AddMinutes(5) : new[] { now.AddMinutes(5), investigation.ExpiresAtUtc }.Min();
+                if (input.Operations.Any(x => DiagnosticRegistry.Require(x).IsManualOnly) &&
+                    (input.Operations.Length != 1 || !input.Approved || input.ProposalRunId is not null || investigation is not null))
+                    throw new HubAccessException(403, "Questa operazione richiede un avvio manuale singolo e un consenso locale esplicito.");
+                var expiry = input.Operations.Any(x => DiagnosticRegistry.Require(x).IsContinuousMonitoring || DiagnosticRegistry.Require(x).IsConfiguredVerification)
+                    ? device.ExpiresAt : investigation is null ? now.AddMinutes(5) : new[] { now.AddMinutes(5), investigation.ExpiresAtUtc }.Min();
                 var outputLimit = investigation is null ? (int?)null :
                     Math.Min(24000, (investigation.Limits.OutputBytes - investigation.OutputBytes) / input.Operations.Length);
                 if (outputLimit is < 2)
@@ -133,7 +137,7 @@ public sealed partial class HubServer
                     permit.CaseId != caseId || permit.SessionId != device.Id || permit.ExpiresAtUtc <= now ||
                     permit.InvestigationId is not null || permit.ClaimedAtUtc is not null ||
                     !IsCurrentComponent(item, device.Id, permit.Operation.Component) ||
-                    (permit.Operation.Component is not null || DiagnosticRegistry.Require(permit.Operation).Command is not null) && !device.AdvertisedDiagnostics.Any(permit.Operation.Matches) ||
+                    (permit.Operation.Component is not null || DiagnosticRegistry.Require(permit.Operation).Command is not null || DiagnosticRegistry.Require(permit.Operation).IsConfiguredVerification) && !device.AdvertisedDiagnostics.Any(permit.Operation.Matches) ||
                     item.Messages.Any(message => message.Id == permitId) ||
                     !diagnosticPermits.TryUpdate(permitId, permit with { ClaimedAtUtc = now }, permit))
                     throw new HubAccessException(403, "Autorizzazione diagnostica non più disponibile.");
@@ -223,7 +227,7 @@ public sealed partial class HubServer
             turn.ProviderNotice += "\nProposte diagnostiche strutturate non disponibili. Usa le capacità manuali in Workbench.";
             return;
         }
-        turn.DiagnosticCapabilities = device.AdvertisedDiagnostics.Select(x =>
+        turn.DiagnosticCapabilities = device.AdvertisedDiagnostics.Where(x => !DiagnosticRegistry.Require(x).IsManualOnly).Select(x =>
             DiagnosticRegistry.Require(x) with { SelectedComponent = x.Component }).ToArray();
         turn.Instructions += "\nPuoi proporre una sola selezione di letture diagnostiche con lo strumento Workbench. " +
             "Il tecnico deve approvare sul dispositivo. Nessun risultato è disponibile prima dell'esecuzione. " +

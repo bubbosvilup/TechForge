@@ -24,19 +24,27 @@ public sealed record DiagnosticCapability(string Id, string Description, Windows
         "system" => "hardware.inventory",
         "storage" => "storage.enumerate",
         "temperature" => "hardware.sensors.monitor",
+        "temperature.live" => "hardware.sensors.live",
+        "memory.pattern" => "memory.pattern.check",
+        "memory.verify" => "memory.verify.suite",
+        "cpu.verify" => "cpu.verify.suite",
         _ => Id
     };
     public int Version => 1;
     public string Platform => "Windows x64";
-    public string InputSchema => """{"type":"object","properties":{},"additionalProperties":false}""";
+    public string InputSchema => Id == "memory.verify" ? MemoryVerificationPlan.Schema : Id == "cpu.verify" ? CpuVerificationPlan.Schema : """{"type":"object","properties":{},"additionalProperties":false}""";
     public string OutputSchema => """
         {"type":"object","maxProperties":10,"additionalProperties":{"type":"array","maxItems":24,"items":{"type":"object","maxProperties":16,"additionalProperties":{"type":"string","maxLength":256}}}}
         """;
     public string Privilege => Command is null ? "CurrentUser" : "Administrator";
-    public string SideEffects => Command is { Enabled: false } ? "Repair" : Command is not null ? "ActiveDiagnostic" : Id == "temperature" ? "BoundedMonitoring" : "ReadOnly";
-    public int TimeoutSeconds => Command?.TimeoutSeconds ?? (Id is "system" or "storage" || RequiresComponent ? 30 : 15);
+    public bool IsContinuousMonitoring => Id == "temperature.live";
+    public bool IsConfiguredVerification => Id is "memory.verify" or "cpu.verify";
+    public bool PreservesPartialEvidence => IsContinuousMonitoring || IsConfiguredVerification;
+    public bool IsManualOnly => IsContinuousMonitoring || Id == "memory.pattern" || IsConfiguredVerification;
+    public string SideEffects => Command is { Enabled: false } ? "Repair" : Command is not null ? "ActiveDiagnostic" : Id == "memory.pattern" || IsConfiguredVerification ? "ResourceIntensive" : IsContinuousMonitoring ? "ContinuousMonitoring" : Id == "temperature" ? "BoundedMonitoring" : "ReadOnly";
+    public int TimeoutSeconds => Command?.TimeoutSeconds ?? (IsConfiguredVerification ? 28830 : IsContinuousMonitoring ? 28800 : Id == "memory.pattern" ? 35 : Id is "system" or "storage" || RequiresComponent ? 30 : 15);
     public bool AvailableOnSupportedPlatform => Command?.Enabled ?? true;
-    public bool RequiresExactReview => Command is not null || RequiresComponent || Id == "temperature";
+    public bool RequiresExactReview => Command is not null || RequiresComponent || Id == "temperature" || IsManualOnly;
     public int MaximumOutputBytes => 24000;
     public bool RequiresLocalApproval => true;
 }
@@ -46,7 +54,9 @@ public sealed record DiagnosticSelection(string Id, int Version, JsonElement Par
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiagnosticComponentReference? Component = null)
 {
     public bool Matches(DiagnosticSelection other) => Id == other.Id && Version == other.Version && Component == other.Component && Parameters.ValueKind == JsonValueKind.Object && other.Parameters.ValueKind == JsonValueKind.Object &&
-        !Parameters.EnumerateObject().Any() && !other.Parameters.EnumerateObject().Any();
+        (Id == "memory.verify" ? MemoryVerificationPlan.Read(Parameters) == MemoryVerificationPlan.Read(other.Parameters) :
+         Id == "cpu.verify" ? CpuVerificationPlan.Read(Parameters) == CpuVerificationPlan.Read(other.Parameters) :
+         !Parameters.EnumerateObject().Any() && !other.Parameters.EnumerateObject().Any());
 }
 public sealed record DiagnosticApproval(DiagnosticSelection[] Operations, bool Approved, Guid? ProposalRunId = null,
     Guid? InvestigationId = null, string? RepeatReason = null);
@@ -83,10 +93,13 @@ public static class DiagnosticRegistry
         new(PerformanceSnapshot, "Istantanea aggregata CPU, memoria e dischi senza elenco processi"),
         new("performance", "Carico CPU, memoria, dischi e processi"),
         new("battery", "Carica, capacità di progetto e capacità a piena carica"),
+        new("memory.events", "Metadati Windows MemoryDiagnostics e WHEA degli ultimi 60 giorni: massimo 24 record, nessuna certificazione di assenza guasti"),
         new("events", "Metadati degli errori di sistema delle ultime 24 ore"),
         new("network", "Interfacce IP, indirizzi, gateway e DNS locali"),
         new("drivers", "Dispositivi Plug and Play con errori e relativi driver"),
         new("temperature", "Temperature disponibili, profilo Standard, fino a 5 campioni in 5 secondi"),
+        new("temperature.live", "Temperature continue Standard fino a Ferma o scadenza della sessione; storico locale degli ultimi 300 campioni"),
+        new("memory.pattern", "Verifica lettura/scrittura di 64 MiB della memoria del processo, 2 passate e 8 pattern; non è un controllo completo dei banchi RAM"),
         Command("windows.dism.check", "Controlla stato archivio componenti", RegisteredWindowsCommand.DismCheckHealth,
             "dism.exe", 45, true, "/Online", "/Cleanup-Image", "/CheckHealth"),
         Command("windows.dism.scan", "Esamina archivio componenti", RegisteredWindowsCommand.DismScanHealth,
@@ -100,13 +113,21 @@ public static class DiagnosticRegistry
         new("storage.smart.read", "Leggi e interpreta SMART/NVMe del disco selezionato"),
         new("storage.health.analyze", "Interpreta le osservazioni già raccolte sul disco selezionato")
     ]);
+    public static IReadOnlyList<DiagnosticCapability> ConfiguredTests { get; } = Array.AsReadOnly<DiagnosticCapability>(
+    [
+        new("memory.verify", "Suite memoria configurata: buffer dedicato esteso o pagine fisiche AWE, pattern e copertura dichiarati"),
+        new("cpu.verify", "Verifica CPU configurata: risultati noti SHA-256, interi, matrice FP64 e SIMD; carico su più worker")
+    ]);
 
     public static DiagnosticCapability Require(DiagnosticSelection operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        var capability = Available.Concat(SelectedStorage).SingleOrDefault(x => x.Id == operation.Id && x.Version == operation.Version);
-        if (capability is null || operation.Parameters.ValueKind != JsonValueKind.Object ||
-            operation.Parameters.EnumerateObject().Any() || capability.RequiresComponent != (operation.Component is not null) ||
+        var capability = Available.Concat(SelectedStorage).Concat(ConfiguredTests).SingleOrDefault(x => x.Id == operation.Id && x.Version == operation.Version);
+        if (capability is null) throw new ArgumentException("Capacità non supportata.");
+        if (capability.Id == "memory.verify") _ = MemoryVerificationPlan.Read(operation.Parameters);
+        if (capability.Id == "cpu.verify") _ = CpuVerificationPlan.Read(operation.Parameters);
+        if (operation.Parameters.ValueKind != JsonValueKind.Object ||
+            !capability.IsConfiguredVerification && operation.Parameters.EnumerateObject().Any() || capability.RequiresComponent != (operation.Component is not null) ||
             operation.Component is { } component && (component.ComponentId == Guid.Empty || component.InventoryExecutionId == Guid.Empty))
             throw new ArgumentException("Capacità, versione o parametri non supportati.");
         return capability;
@@ -125,7 +146,7 @@ public static class DiagnosticRegistry
         var tables = result.Output.EnumerateObject().ToArray();
         if (tables.Length > 10 || tables.Select(t => t.Name).Distinct().Count() != tables.Length ||
             (result.State == DiagnosticExecutionState.Completed && tables.Length == 0) ||
-            (capability.Command is null && result.State != DiagnosticExecutionState.Completed && tables.Length > 0) ||
+            (capability.Command is null && !capability.PreservesPartialEvidence && result.State != DiagnosticExecutionState.Completed && tables.Length > 0) ||
             (capability.Command is not null && tables.Length > 0 && result.ExecutionPrivilege != DiagnosticPrivilege.Elevated) ||
             result.State == DiagnosticExecutionState.Completed && result.ExecutionPrivilege == DiagnosticPrivilege.Unknown)
             throw new ArgumentException("Tabelle diagnostiche non valide.");
@@ -168,6 +189,8 @@ public static class DiagnosticRegistry
                         throw new ArgumentException("Valori dei contatori aggregati non validi.");
             }
         }
+        if (capability.IsConfiguredVerification && tables.Length > 0)
+            ValidateVerification(permit, result);
         if (capability.Command is not null && tables.Length > 0)
         {
             if (tables.Length != 1 || tables[0].Name != "CommandSummary" || tables[0].Value.GetArrayLength() != 1)
@@ -187,6 +210,44 @@ public static class DiagnosticRegistry
              !disks[0].TryGetProperty("Id", out var id) || !Guid.TryParse(id.GetString(), out var diskId) ||
              diskId != component.ComponentId))
             throw new ArgumentException("Il risultato non corrisponde al disco autorizzato.");
+    }
+
+    private static void ValidateVerification(DiagnosticPermit permit, DiagnosticSubmission result)
+    {
+        var output = result.Output;
+        if (output.EnumerateObject().Count() != 2 || !output.TryGetProperty("Acquisition", out var acquisition) || acquisition.GetArrayLength() != 1 ||
+            !output.TryGetProperty("Verification", out var verification) || verification.GetArrayLength() != 1)
+            throw new ArgumentException("Riepilogo di verifica incompleto.");
+        var row = verification[0];
+        string? Field(string key) => row.TryGetProperty(key, out var item) ? item.GetString() : null;
+        long Number(string key) => long.TryParse(Field(key), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            && value >= 0 ? value : throw new ArgumentException("Contatore verifica non valido.");
+        string[] fields = ["RequestId", "State", "Backend", "RequestedBytes", "AllocatedBytes", "ComparedBytes", "CompletedPasses", "CompletedOperations", "Mismatches",
+            "FirstMismatchByteOffset", "NonPaged", "Phase", "Cleanup", "UnavailableReason"];
+        if (row.EnumerateObject().Count() != fields.Length || row.EnumerateObject().Any(property => !fields.Contains(property.Name)) ||
+            !Guid.TryParse(Field("RequestId"), out var requestId) || requestId == Guid.Empty || !acquisition[0].TryGetProperty("ExecutionId", out var execution) || execution.GetString() != requestId.ToString("D") ||
+            Field("State") is not ("Completed" or "Cancelled" or "TimedOut" or "Unavailable" or "Failed") ||
+            result.State == DiagnosticExecutionState.Completed && Field("State") != "Completed" ||
+            Field("Cleanup") is not ("ProcessExit" or "NotStarted") || Field("NonPaged") is not ("true" or "false"))
+            throw new ArgumentException("Stato o provenienza della verifica non validi.");
+        long requested = Number("RequestedBytes"), allocated = Number("AllocatedBytes"), compared = Number("ComparedBytes"),
+            passes = Number("CompletedPasses"), operations = Number("CompletedOperations"), mismatches = Number("Mismatches");
+        if (mismatches > 1 || Field("FirstMismatchByteOffset") is not { } offset ||
+            offset.Length > 0 && (!long.TryParse(offset, out var index) || index < 0 || index >= allocated || index % 8 != 0 || mismatches == 0))
+            throw new ArgumentException("Errore relativo non valido.");
+        if (Field("Cleanup") == "NotStarted" && (allocated != 0 || compared != 0 || operations != 0 || passes != 0 || mismatches != 0))
+            throw new ArgumentException("Rilascio delle risorse non confermato.");
+        if (permit.Operation.Id == "memory.verify")
+        {
+            var plan = MemoryVerificationPlan.Read(permit.Operation.Parameters);
+            long total = plan.Passes * (plan.PatternSet == "Extended" ? 146 : 18) + (plan.RetentionSeconds > 0 ? 1 : 0);
+            if (mismatches > 0 && offset.Length == 0 || Field("Backend") != plan.Backend || requested != plan.Bytes || allocated > requested || passes > plan.Passes || operations > total || compared > requested * total ||
+                allocated > 0 && (Field("NonPaged") == "true") != (plan.Backend == "PhysicalPages") ||
+                Field("State") == "Completed" && (allocated != requested || mismatches == 0 && (passes != plan.Passes || operations != total || compared != requested * total)))
+                throw new ArgumentException("Copertura memoria non coerente con il piano approvato.");
+        }
+        else if (offset.Length != 0 || Field("Backend") != "Compute" || requested != 0 || allocated != 0 || compared != 0 || passes != 0 || Field("NonPaged") != "false" ||
+            Field("State") == "Completed" && operations == 0 && mismatches == 0) throw new ArgumentException("Copertura CPU non valida.");
     }
 
     public static string Evidence(DiagnosticPermit permit, DiagnosticSubmission result) =>

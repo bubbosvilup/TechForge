@@ -1,0 +1,21 @@
+{
+  "updatedAtUtc": "2026-12-06T14:33:47Z",
+  "devices": 2,
+  "sources": 2,
+  "byManufacturer": {
+    "ASUS": 1,
+    "Lenovo": 1
+  },
+  "byKind": {
+    "Motherboard": 1,
+    "Notebook": 1
+  },
+  "byIdentityCoverage": {
+    "DocumentVerified": 2
+  },
+  "withDocumentLinks": 2,
+  "verifiedInteriorLayouts": 0,
+  "crawl": {
+    "responses": 2
+  }
+}

@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://techforge.local/schemas/device-reference-v1",
+  "title": "TechForge public device reference JSONL record v1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/device"
+    },
+    {
+      "$ref": "#/$defs/source"
+    }
+  ],
+  "$defs": {
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "manufacturer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "vendorProductKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "modelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "modelNameOrigin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "enum": [
+            "Notebook",
+            "Desktop",
+            "AllInOne",
+            "Workstation",
+            "Motherboard",
+            "UnknownComputer"
+          ]
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "maxItems": 64
+        },
+        "sourceUri": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "sourceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "maxItems": 512
+        },
+        "documentation": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "uri": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https://"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 240
+              },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "sourceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "verification": {
+                "enum": [
+                  "Fetched",
+                  "LinkedNotFetched"
+                ]
+              },
+              "firstPdfPage": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "lastPdfPage": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "uri",
+              "title",
+              "kind",
+              "sourceId",
+              "verification"
+            ]
+          },
+          "maxItems": 64
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "sourceId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "pdfPage": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "scope": {
+                "const": "DocumentedModelCapability"
+              },
+              "verification": {
+                "enum": [
+                  "SourceReported",
+                  "ManuallyReviewed"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "value",
+              "sourceId",
+              "scope",
+              "verification"
+            ]
+          },
+          "maxItems": 128
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "identity": {
+              "enum": [
+                "SourceListed",
+                "PageVerified",
+                "DocumentVerified"
+              ]
+            },
+            "specifications": {
+              "enum": [
+                "NotExtracted",
+                "DocumentLinked"
+              ]
+            },
+            "interiorLayout": {
+              "enum": [
+                "Unavailable",
+                "ReviewedSimplifiedProfile"
+              ]
+            }
+          },
+          "required": [
+            "identity",
+            "specifications",
+            "interiorLayout"
+          ]
+        },
+        "firstSeenAtUtc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$"
+        },
+        "updatedAtUtc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "manufacturer",
+        "vendorProductKey",
+        "modelName",
+        "modelNameOrigin",
+        "kind",
+        "aliases",
+        "sourceUri",
+        "sourceIds",
+        "documentation",
+        "facts",
+        "coverage",
+        "firstSeenAtUtc",
+        "updatedAtUtc"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "uri": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "retrievedAtUtc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[A-Fa-f0-9]{64}$"
+        },
+        "httpStatus": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 299
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "rights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "retrievalRange": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "uri",
+        "retrievedAtUtc",
+        "sha256",
+        "httpStatus",
+        "byteLength",
+        "role",
+        "rights"
+      ]
+    }
+  }
+}

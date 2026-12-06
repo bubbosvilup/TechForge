@@ -189,11 +189,15 @@
         "resolved": "10.0.2",
         "contentHash": "eFftuy3i844lVKCb4lJvvjKfcvPVcW8KrAdSaIOcRL42/Fisj46hwUs8Bky+4avzMe5Snm5t7aSayOI1mybYXg=="
       },
+      "techforge.core": {
+        "type": "Project"
+      },
       "techforge.diagnostics": {
         "type": "Project",
         "dependencies": {
           "LibreHardwareMonitorLib": "[0.9.6, )",
-          "System.Management": "[10.0.2, )"
+          "System.Management": "[10.0.2, )",
+          "TechForge.Core": "[1.0.0, )"
         }
       }
     }

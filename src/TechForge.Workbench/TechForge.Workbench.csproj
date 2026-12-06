@@ -7,10 +7,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="TechForge.Workbench.Tests" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <ProjectReference Include="../TechForge.Core/TechForge.Core.csproj" />
+    <ProjectReference Include="../TechForge.Diagnostics.Worker/TechForge.Diagnostics.Worker.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TechForge.Diagnostics/TechForge.Diagnostics.csproj" />
     <Compile Include="../TechForge.Diagnostics.Center/DiagramContext.cs" Link="Diagram/DiagramContext.cs" />
+    <Compile Include="../TechForge.Diagnostics.Center/DeviceLayoutProfile.cs" Link="Diagram/DeviceLayoutProfile.cs" />
+    <Compile Include="../TechForge.Diagnostics.Center/DocumentedDeviceDiagram.cs" Link="Diagram/DocumentedDeviceDiagram.cs" />
+    <EmbeddedResource Include="../TechForge.Diagnostics.Center/DeviceLayouts/*.json" LogicalName="TechForge.DeviceLayouts.%(Filename).json" />
     <Compile Include="../TechForge.Diagnostics.Center/ComponentPresentation.cs" Link="Diagram/ComponentPresentation.cs" />
     <Compile Include="../TechForge.Diagnostics.Center/ComponentIllustration.cs" Link="Diagram/ComponentIllustration.cs" />
     <Compile Include="../TechForge.Diagnostics.Center/ComponentTopology.xaml.cs" Link="Diagram/ComponentTopology.xaml.cs" />
@@ -19,4 +24,12 @@
     <Compile Include="../TechForge.Diagnostics.Center/ThermalChart.cs" Link="Diagram/ThermalChart.cs" />
     <Page Include="../TechForge.Diagnostics.Center/ComponentTopology.xaml" Link="Diagram/ComponentTopology.xaml" />
   </ItemGroup>
+  <Target Name="CopyVerificationWorker" AfterTargets="Build">
+    <PropertyGroup><VerificationWorkerBuildDir>../TechForge.Diagnostics.Worker/bin/$(Configuration)/net10.0-windows/$(RuntimeIdentifier)</VerificationWorkerBuildDir></PropertyGroup>
+    <ItemGroup><VerificationWorkerFiles Include="$(VerificationWorkerBuildDir)/**/*" Exclude="$(VerificationWorkerBuildDir)/publish/**;$(VerificationWorkerBuildDir)/win-x64/**;$(VerificationWorkerBuildDir)/win-arm64/**" /></ItemGroup>
+    <Copy SourceFiles="@(VerificationWorkerFiles)" DestinationFiles="@(VerificationWorkerFiles->'$(OutDir)DiagnosticWorker/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishVerificationWorker" AfterTargets="Publish">
+    <MSBuild Projects="../TechForge.Diagnostics.Worker/TechForge.Diagnostics.Worker.csproj" Targets="Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishDir=$([System.IO.Path]::GetFullPath('$(PublishDir)'))DiagnosticWorker/" />
+  </Target>
 </Project>

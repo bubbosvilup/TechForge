@@ -31,19 +31,23 @@ public partial class MainWindow : Window
     private Guid? attemptedProposal;
     private CancellationTokenSource? connection;
     private CancellationTokenSource? watch;
-    private CancellationTokenSource? diagnostic;
+    private CancellationTokenSource? diagnostic, verificationDiagnostic;
     private Window? openReview;
     private (Guid Id, string Text)? pendingMessage;
     private (Guid Id, byte[] Bytes)? pendingScreenshot;
-    private bool busy, closing;
+    private bool busy, closing, localOperationPending, verificationPending;
 
     public MainWindow()
     {
         InitializeComponent();
         DataContext = model;
         DiagramWorkspace.DataContext = diagram;
+        SizeChanged += (_, _) => ApplyWorkspaceWidth();
         diagram.StartSequence = StartSequenceAsync;
         diagram.Sequence.Changed += UpdateActions;
+        diagram.Sequence.Changed += RefreshWorkspaceEvidence;
+        diagram.Thermal.PropertyChanged += (_, _) => { RefreshWorkspaceEvidence(); UpdateActions(); };
+        RefreshWorkspaceEvidence();
         diagram.Thermal.Collect = (_, progress, token) =>
         {
             if (session is not { Approved: true } approved || approved.ExpiresAt <= DateTimeOffset.UtcNow ||
@@ -52,13 +56,13 @@ public partial class MainWindow : Window
                 diagram.Thermal.Status = "Autorizzazione richiesta";
                 return Task.CompletedTask;
             }
-            return ExecuteDiagnostics(null, explicitOperations: [new("temperature", 1, DiagnosticRunner.Empty)],
+            return ExecuteDiagnostics(null, explicitOperations: [new("temperature.live", 1, DiagnosticRunner.Empty)],
                 thermalProgress: progress, thermalCancellation: token);
         };
         diagram.PropertyChanged += async (_, e) =>
         {
             if (e.PropertyName == nameof(ConnectedDiagram.SelectedComponent) && !updatingDiagram &&
-                session is { Approved: true } && current is not null && !busy)
+                session is { Approved: true } && current is not null && !busy && !localOperationPending && !verificationPending && diagnostic is null && verificationDiagnostic is null)
                 await RunAsync((hub, token) => hub.AdvertiseAsync(AdvertisedOperations(), token));
         };
     }
@@ -214,7 +218,12 @@ public partial class MainWindow : Window
             foreach (var attachment in updated.Attachments)
                 model.Images.Add(previous.TryGetValue(attachment.Id, out var existing) ? existing : new ImageEntry(attachment));
         }
-        if (updated.IsArchived) diagram.Thermal.Stop();
+        if (updated.IsArchived)
+        {
+            diagram.Thermal.Stop();
+            diagnostic?.Cancel();
+            verificationDiagnostic?.Cancel();
+        }
         current = updated;
         model.CaseTitle = $"{updated.Reference} {updated.Title}".Trim();
         UpdateActions();
@@ -222,11 +231,14 @@ public partial class MainWindow : Window
 
     private void DisconnectView()
     {
+        if (verificationDiagnostic is not null)
+            model.VerificationStatus = "Connessione interrotta · richiesto arresto della verifica. Risultato su Hub da verificare.";
         diagram.Sequence.Stop(interrupted: true);
         workflowCancellation?.Cancel();
         current = null;
         diagram.Load([], null);
         diagnostic?.Cancel();
+        verificationDiagnostic?.Cancel();
         model.Streaming = "";
         locallyGrantedInvestigation = null;
         openReview?.Close();
@@ -237,21 +249,26 @@ public partial class MainWindow : Window
     private void UpdateActions()
     {
         model.CanWrite = !busy && !workflowActive && !diagram.Sequence.Busy && current is { IsArchived: false };
-        model.CanApproveProposal = model.CanWrite && proposal is not null;
-        model.CanStartInvestigation = model.CanWrite && (investigation is null || investigation.Stage == InvestigationStage.Ended);
+        model.CanRunDiagnostics = model.CanWrite && !diagram.Thermal.Busy && diagnostic is null && !localOperationPending && !verificationPending && verificationDiagnostic is null;
+        model.CanRunVerification = model.CanWrite && !verificationPending && verificationDiagnostic is null &&
+            (!localOperationPending && diagnostic is null || diagram.Thermal.Busy);
+        model.CanStartMonitoring = model.CanWrite && !diagram.Thermal.Busy && !localOperationPending && diagnostic is null;
+        model.CanCancelVerification = verificationDiagnostic is not null;
+        model.CanApproveProposal = model.CanRunDiagnostics && proposal is not null;
+        model.CanStartInvestigation = model.CanRunDiagnostics && (investigation is null || investigation.Stage == InvestigationStage.Ended);
         model.CanManageInvestigation = current is { IsArchived: false } && investigation is { Stage: not InvestigationStage.Ended };
         model.CanAnswerInvestigation = model.CanWrite && investigation is { Stage: InvestigationStage.AwaitingTechnician }
             && investigation.SessionId == session?.Id;
         model.CanCancelAi = current is { Running: true };
-        model.CanCancelDiagnostics = diagnostic is not null;
+        model.CanCancelDiagnostics = diagnostic is not null || verificationDiagnostic is not null;
     }
 
-    private async Task RunAsync(Func<HubClient, CancellationToken, Task> action, bool sequence = false, bool workflow = false)
+    private async Task RunAsync(Func<HubClient, CancellationToken, Task> action, bool sequence = false, bool workflow = false, bool monitoring = false)
     {
         if (busy || workflowActive && !workflow || diagram.Sequence.Busy && !sequence || client is not { } hub || current is null || connection is not { } lifetime)
             return;
         var token = lifetime.Token;
-        busy = true;
+        if (!monitoring) busy = true;
         UpdateActions();
         try { await action(hub, token); }
         catch (Exception ex) when (IsOperationError(ex))
@@ -268,7 +285,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            busy = false;
+            if (!monitoring) busy = false;
             _ = Dispatcher.BeginInvoke(new Action(EvaluateInvestigation));
             UpdateActions();
         }
@@ -377,6 +394,7 @@ public partial class MainWindow : Window
         {
             locallyGrantedInvestigation = null;
             diagnostic?.Cancel();
+            verificationDiagnostic?.Cancel();
         }
         if (client is not { } hub || connection is not { } lifetime)
             return;
@@ -427,6 +445,7 @@ public partial class MainWindow : Window
             model.InvestigationText = $"{stage} · turni {state.Rounds}/{state.Limits.Rounds} · letture {state.Executions}/{state.Limits.Executions}{grant}\n{state.Reason}".Trim();
             if (state.Stage is InvestigationStage.Paused or InvestigationStage.Ended)
                 diagnostic?.Cancel();
+                verificationDiagnostic?.Cancel();
         }
         UpdateActions();
     }
@@ -496,141 +515,178 @@ public partial class MainWindow : Window
             model.Status = "Enumera lo storage e seleziona un disco.";
     }
 
-    private Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection[]? explicitOperations = null,
+    private async Task ExecuteDiagnostics(DiagnosticProposal? proposed, bool automatic = false, DiagnosticSelection[]? explicitOperations = null,
         IProgress<TechForge.Diagnostics.DiagnosticResult>? thermalProgress = null, CancellationToken thermalCancellation = default,
         Action<DiagnosticSubmission>? sequenceResult = null,
-        Func<DiagnosticPermit, CancellationToken, Task>? workflowIntent = null) => RunAsync(async (hub, token) =>
+        Func<DiagnosticPermit, CancellationToken, Task>? workflowIntent = null)
     {
-        if (session is not { Approved: true, CaseId: { } caseId } approved || current is not { IsArchived: false } || current.Id != caseId)
-            return;
-        if (runnerSession != approved.Id)
-        {
-            collector = new SharedDiagnosticCollector(TechForge.Diagnostics.WindowsDiagnosticComposition.Create().Engine,
-                new WindowsDiagnostics(new WmiDiagnosticSource()));
-            runner = new(collector);
-            runnerSession = approved.Id;
-        }
-        var operations = explicitOperations ?? proposed?.Operations ??
-            model.Capabilities.Where(x => x.Selected).Select(x =>
-                new DiagnosticSelection(x.Capability.Id, x.Capability.Version, DiagnosticRunner.Empty)).ToArray();
-        var state = investigation is { } view && view.SessionId == approved.Id &&
-            view.Stage is InvestigationStage.Ready or InvestigationStage.AwaitingOperations ? view : null;
-        if (sequenceResult is not null && state is not null) return;
-        if (state?.Mode == InvestigationMode.Manual && proposed is not null)
-            operations = operations.Take(1).ToArray();
-        var selected = operations.Select(DiagnosticRegistry.Require).ToArray();
-        if (selected.Any(x => x.Command is not null) && (selected.Length != 1 || !CanRunWindowsCommands()))
-        {
-            model.Status = "Comando non disponibile: selezionare una sola operazione e verificare i privilegi locali.";
-            return;
-        }
-        var plannedComponent = sequenceResult is null ? null : operations.Single().Component;
-        var target = plannedComponent ?? SelectedDisk();
-        if (operations.Any(x => x.Component is not null && (x.Component != target ||
-            x.Component.InventoryExecutionId != diagram.StorageSnapshot ||
-            !diagram.Components.Any(c => c.IsStorage && c.Id == x.Component.ComponentId.ToString("D")))))
-            throw new InvalidOperationException("La selezione del disco è cambiata. Richiedere una nuova proposta.");
-        if (state?.Mode == InvestigationMode.Manual && selected.Length > 1)
-            throw new InvalidOperationException("In modalità manuale selezionare una sola lettura.");
-        if (selected.Length == 0)
-            throw new InvalidOperationException("Selezionare almeno una capacità.");
-        if (pendingResults.Count + selected.Length > 28)
-            throw new InvalidOperationException("Reinviare i risultati in attesa prima di avviare altre operazioni.");
-        string? repeatReason = null;
-        if (!automatic && state is not null && selected.Any(x => state.Executed.Contains(x.Id)))
-        {
-            var reason = new RepeatDiagnosticWindow { Owner = this };
-            if (!ShowReview(reason))
-                return;
-            repeatReason = reason.Reason;
-        }
-        var requiresReview = !automatic || selected.Any(x => x.RequiresExactReview);
-        var scope = string.Join("\n", selected.Select(x => x.Command is { } definition ? DescribeCommand(definition, approved.Id) : $"• {x.Description} ({x.Id} v{x.Version}, limite {x.TimeoutSeconds} s)"));
-        if (target is not null && diagram.Components.FirstOrDefault(c => c.Id == target.ComponentId.ToString("D")) is { } disk)
-            scope += $"\nDisco: {disk.Model}";
-        if (sequenceResult is not null) diagram.Sequence.Waiting();
-        if (requiresReview && MessageBox.Show(this, $"Caso {model.CaseTitle}\n\nOperazioni locali con i diritti correnti. I risultati diagnostici saranno inviati a Hub. Per i comandi Windows il riepilogo richiede revisione separata.\n\n{scope}",
-            "Approvazione diagnostica", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
-            return;
-
-        if (selected.Any(x => x.RequiresComponent || x.Command is not null))
-            await hub.AdvertiseAsync(AdvertisedOperations(plannedComponent), token);
-        if (thermalCancellation.IsCancellationRequested) return;
-        if (sequenceResult is not null) diagram.Sequence.Executing();
-        var permits = await hub.ApproveDiagnosticsAsync(operations, proposed?.RunId, token, state?.Id, requiresReview, repeatReason);
-        if (proposed is not null) ApplyProposal(null);
-        if (permits.Length != operations.Length || !permits.Zip(operations).All(pair => pair.First.Operation.Matches(pair.Second)) ||
-            permits.Any(x => x.CaseId != caseId || x.SessionId != approved.Id || x.ProposalRunId != proposed?.RunId || x.InvestigationId != state?.Id ||
-                !selected.Contains(DiagnosticRegistry.Require(x.Operation))))
-            throw new InvalidDataException("Le operazioni restituite da Hub non corrispondono all'approvazione.");
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token, thermalCancellation);
-        var remaining = approved.ExpiresAt - DateTimeOffset.UtcNow;
-        if (remaining <= TimeSpan.Zero) return;
-        cancel.CancelAfter(remaining);
-        diagnostic = cancel;
+        bool configured = explicitOperations is [{ Id: "memory.verify" or "cpu.verify" }];
+        bool continuous = explicitOperations is [{ Id: "temperature.live" }];
+        if (configured ? verificationPending || verificationDiagnostic is not null || (localOperationPending || diagnostic is not null) && !diagram.Thermal.Busy :
+            localOperationPending || diagnostic is not null || (verificationPending || verificationDiagnostic is not null) && !continuous)
+        { model.Status = "Un’operazione locale incompatibile è già in preparazione o in corso."; return; }
+        if (configured) verificationPending = true; else localOperationPending = true;
         UpdateActions();
         try
         {
-            DiagnosticSubmission? sequenceSubmission = null;
-            foreach (var permit in permits)
+            await RunAsync(async (hub, token) =>
             {
-                token.ThrowIfCancellationRequested();
-                model.Status = $"Diagnostica · {DiagnosticRegistry.Require(permit.Operation).Description}";
-                if (!cancel.IsCancellationRequested)
+                if (session is not { Approved: true, CaseId: { } caseId } approved || current is not { IsArchived: false } || current.Id != caseId)
+                    return;
+                if (diagram.Thermal.Busy && !configured && !continuous)
                 {
-                    if (state is null)
-                        await hub.ClaimDiagnosticPermitAsync(permit.Id, token);
-                    else
-                        await hub.VerifyInvestigationPermitAsync(permit.Id, token);
+                    model.Status = "Ferma il monitoraggio continuo prima di avviare altre operazioni locali. La chat resta disponibile.";
+                    return;
                 }
-                if (workflowIntent is not null)
+                if (runnerSession != approved.Id)
                 {
-                    cancel.Token.ThrowIfCancellationRequested();
-                    if (state is not null || session?.Id != approved.Id || current?.Id != caseId)
-                        throw new InvalidOperationException("Contesto procedura cambiato.");
-                    await workflowIntent(permit with { ClaimedAtUtc = DateTimeOffset.UtcNow }, cancel.Token);
+                    collector = new SharedDiagnosticCollector(TechForge.Diagnostics.WindowsDiagnosticComposition.Create().Engine,
+                        new WindowsDiagnostics(new WmiDiagnosticSource()));
+                    runner = new(collector);
+                    runnerSession = approved.Id;
                 }
-                var activeComponent = permit.Operation.Component is { } component ? diagram.Components.FirstOrDefault(c => c.Id == component.ComponentId.ToString("D")) : null;
-                if (activeComponent is not null) activeComponent.IsRunning = true;
-                DiagnosticSubmission result;
-                var scopedCollector = collector!;
+                // The resource worker is isolated from passive monitoring, so temperatures can continue during a load test.
+                var executionCollector = configured ? new SharedDiagnosticCollector(TechForge.Diagnostics.WindowsDiagnosticComposition.Create().Engine,
+                    new WindowsDiagnostics(new WmiDiagnosticSource())) : collector!;
+                var executionRunner = configured ? new DiagnosticRunner(executionCollector) : runner!;
+                var operations = explicitOperations ?? proposed?.Operations ??
+                    model.Capabilities.Where(x => x.Selected).Select(x =>
+                        new DiagnosticSelection(x.Capability.Id, x.Capability.Version, DiagnosticRunner.Empty)).ToArray();
+                var state = investigation is { } view && view.SessionId == approved.Id &&
+                    view.Stage is InvestigationStage.Ready or InvestigationStage.AwaitingOperations ? view : null;
+                if (sequenceResult is not null && state is not null) return;
+                if (state?.Mode == InvestigationMode.Manual && proposed is not null)
+                    operations = operations.Take(1).ToArray();
+                var selected = operations.Select(DiagnosticRegistry.Require).ToArray();
+                if (selected.Any(x => x.Command is not null) && (selected.Length != 1 || !CanRunWindowsCommands()))
+                {
+                    model.Status = "Comando non disponibile: selezionare una sola operazione e verificare i privilegi locali.";
+                    return;
+                }
+                var plannedComponent = sequenceResult is null ? null : operations.Single().Component;
+                var target = plannedComponent ?? SelectedDisk();
+                if (operations.Any(x => x.Component is not null && (x.Component != target ||
+                    x.Component.InventoryExecutionId != diagram.StorageSnapshot ||
+                    !diagram.Components.Any(c => c.IsStorage && c.Id == x.Component.ComponentId.ToString("D")))))
+                    throw new InvalidOperationException("La selezione del disco è cambiata. Richiedere una nuova proposta.");
+                if (state?.Mode == InvestigationMode.Manual && selected.Length > 1)
+                    throw new InvalidOperationException("In modalità manuale selezionare una sola lettura.");
+                if (selected.Length == 0)
+                    throw new InvalidOperationException("Selezionare almeno una capacità.");
+                if (selected.Any(operation => operation.IsManualOnly) && (selected.Length != 1 || automatic || state is not null))
+                    throw new InvalidOperationException("Avviare questa verifica da sola, manualmente e fuori da un’indagine in corso.");
+                if (pendingResults.Count + selected.Length > 28)
+                    throw new InvalidOperationException("Reinviare i risultati in attesa prima di avviare altre operazioni.");
+                string? repeatReason = null;
+                if (!automatic && state is not null && selected.Any(x => state.Executed.Contains(x.Id)))
+                {
+                    var reason = new RepeatDiagnosticWindow { Owner = this };
+                    if (!ShowReview(reason))
+                        return;
+                    repeatReason = reason.Reason;
+                }
+                var requiresReview = !automatic || selected.Any(x => x.RequiresExactReview);
+                var scope = string.Join("\n", selected.Select(x => x.Command is { } definition ? DescribeCommand(definition, approved.Id) : $"• {x.Description} ({x.Id} v{x.Version}, limite {x.TimeoutSeconds} s)"));
+                foreach (var operation in operations.Where(operation => DiagnosticRegistry.Require(operation).IsConfiguredVerification))
+                    scope += operation.Id == "memory.verify" ? DescribeMemoryPlan(TechForge.Core.MemoryVerificationPlan.Read(operation.Parameters)) :
+                        $"\nCPU: {TechForge.Core.CpuVerificationPlan.Read(operation.Parameters).Workers} worker, {TechForge.Core.CpuVerificationPlan.Read(operation.Parameters).MaxSeconds} secondi.";
+                if (target is not null && diagram.Components.FirstOrDefault(c => c.Id == target.ComponentId.ToString("D")) is { } disk)
+                    scope += $"\nDisco: {disk.Model}";
+                if (sequenceResult is not null) diagram.Sequence.Waiting();
+                if (requiresReview && MessageBox.Show(this, $"Caso {model.CaseTitle}\n\nOperazioni locali con i diritti correnti. I risultati diagnostici saranno inviati a Hub. Per i comandi Windows il riepilogo richiede revisione separata.\n\n{scope}",
+                    "Approvazione diagnostica", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                    return;
+
+                if (selected.Any(x => x.IsConfiguredVerification))
+                {
+                    await SaveDraft(hub, token);
+                    await hub.AdvertiseAsync(AdvertisedOperations(plannedComponent).Concat(operations).DistinctBy(operation => operation.Id).ToArray(), token);
+                }
+                else if (selected.Any(x => x.RequiresComponent || x.Command is not null))
+                    await hub.AdvertiseAsync(AdvertisedOperations(plannedComponent), token);
+                if (thermalCancellation.IsCancellationRequested) return;
+                if (sequenceResult is not null) diagram.Sequence.Executing();
+                var permits = await hub.ApproveDiagnosticsAsync(operations, proposed?.RunId, token, state?.Id, requiresReview, repeatReason);
+                if (proposed is not null) ApplyProposal(null);
+                if (permits.Length != operations.Length || !permits.Zip(operations).All(pair => pair.First.Operation.Matches(pair.Second)) ||
+                    permits.Any(x => x.CaseId != caseId || x.SessionId != approved.Id || x.ProposalRunId != proposed?.RunId || x.InvestigationId != state?.Id ||
+                        !selected.Contains(DiagnosticRegistry.Require(x.Operation))))
+                    throw new InvalidDataException("Le operazioni restituite da Hub non corrispondono all'approvazione.");
+                using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token, thermalCancellation);
+                var remaining = approved.ExpiresAt - DateTimeOffset.UtcNow;
+                if (remaining <= TimeSpan.Zero) return;
+                cancel.CancelAfter(remaining);
+                if (configured) verificationDiagnostic = cancel; else diagnostic = cancel;
+                UpdateActions();
                 try
                 {
-                    result = await runner!.RunAsync(permit, caseId, approved.Id, true, cancel.Token,
-                        thermalProgress is null && sequenceResult is null ? null : (request, ct) => scopedCollector.CollectAsync(request, thermalProgress, ct),
-                        awaitBoundRelease: sequenceResult is not null,
-                        command: (capability, ct) => RunReviewedCommandAsync(capability, cancel, ct));
+                    DiagnosticSubmission? sequenceSubmission = null;
+                    foreach (var permit in permits)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        model.Status = $"Diagnostica · {DiagnosticRegistry.Require(permit.Operation).Description}";
+                        if (!cancel.IsCancellationRequested)
+                        {
+                            if (state is null)
+                                await hub.ClaimDiagnosticPermitAsync(permit.Id, token);
+                            else
+                                await hub.VerifyInvestigationPermitAsync(permit.Id, token);
+                        }
+                        if (workflowIntent is not null)
+                        {
+                            cancel.Token.ThrowIfCancellationRequested();
+                            if (state is not null || session?.Id != approved.Id || current?.Id != caseId)
+                                throw new InvalidOperationException("Contesto procedura cambiato.");
+                            await workflowIntent(permit with { ClaimedAtUtc = DateTimeOffset.UtcNow }, cancel.Token);
+                        }
+                        var activeComponent = permit.Operation.Component is { } component ? diagram.Components.FirstOrDefault(c => c.Id == component.ComponentId.ToString("D")) : null;
+                        if (activeComponent is not null) activeComponent.IsRunning = true;
+                        DiagnosticSubmission result;
+                        var scopedCollector = executionCollector;
+                        try
+                        {
+                            result = await executionRunner.RunAsync(permit, caseId, approved.Id, true, cancel.Token,
+                                thermalProgress is null && sequenceResult is null ? null : (request, ct) => scopedCollector.CollectAsync(request, thermalProgress, ct),
+                                awaitBoundRelease: sequenceResult is not null,
+                                command: (capability, ct) => RunReviewedCommandAsync(capability, cancel, ct));
+                        }
+                        finally { if (activeComponent is not null) activeComponent.IsRunning = false; }
+                        token.ThrowIfCancellationRequested();
+                        if (DiagnosticRegistry.Require(permit.Operation).Command is not null)
+                        {
+                            bool reviewed = result.Output.EnumerateObject().Any() && ReviewCommandResult();
+                            lastCommandCapture = null;
+                            token.ThrowIfCancellationRequested();
+                            if (reviewed && session?.Id == approved.Id && current?.Id == caseId)
+                                pendingResults.Add((permit, result));
+                            else
+                                result = result with { Output = DiagnosticRunner.Empty };
+                        }
+                        else pendingResults.Add((permit, result));
+                        sequenceSubmission = result;
+                    }
+                    try { await SendPending(hub, token); }
+                    catch
+                    {
+                        if (sequenceResult is not null) diagram.Sequence.Stop(interrupted: true);
+                        throw;
+                    }
+                    if (sequenceSubmission is not null) sequenceResult?.Invoke(sequenceSubmission);
                 }
-                finally { if (activeComponent is not null) activeComponent.IsRunning = false; }
-                token.ThrowIfCancellationRequested();
-                if (DiagnosticRegistry.Require(permit.Operation).Command is not null)
+                finally
                 {
-                    bool reviewed = result.Output.EnumerateObject().Any() && ReviewCommandResult();
-                    lastCommandCapture = null;
-                    token.ThrowIfCancellationRequested();
-                    if (reviewed && session?.Id == approved.Id && current?.Id == caseId)
-                        pendingResults.Add((permit, result));
-                    else
-                        result = result with { Output = DiagnosticRunner.Empty };
+                    if (ReferenceEquals(verificationDiagnostic, cancel)) verificationDiagnostic = null;
+                    if (ReferenceEquals(diagnostic, cancel)) diagnostic = null;
+                    UpdateActions();
                 }
-                else pendingResults.Add((permit, result));
-                sequenceSubmission = result;
-            }
-            try { await SendPending(hub, token); }
-            catch
-            {
-                if (sequenceResult is not null) diagram.Sequence.Stop(interrupted: true);
-                throw;
-            }
-            if (sequenceSubmission is not null) sequenceResult?.Invoke(sequenceSubmission);
+            }, sequence: sequenceResult is not null, workflow: workflowIntent is not null,
+                monitoring: explicitOperations?.Any(operation => operation.Id is "temperature.live" or "memory.verify" or "cpu.verify") == true);
         }
-        finally
-        {
-            if (ReferenceEquals(diagnostic, cancel))
-                diagnostic = null;
-            UpdateActions();
-        }
-    }, sequence: sequenceResult is not null, workflow: workflowIntent is not null);
+        finally { if (configured) verificationPending = false; else localOperationPending = false; UpdateActions(); }
+    }
+
+    private static string DescribeMemoryPlan(MemoryVerificationPlan plan) =>
+        $"\nRAM: {plan.MemoryMiB:N0} MiB, {plan.Passes} passate, {plan.PatternSet}, {plan.Backend}, limite {plan.MaxSeconds} s, ritenzione {plan.RetentionSeconds} s. Nessuna riduzione o cambio backend automatico.";
 
     private async void Resubmit_Click(object sender, RoutedEventArgs e) => await RunAsync(SendPending);
 
@@ -652,6 +708,7 @@ public partial class MainWindow : Window
     {
         locallyGrantedInvestigation = null;
         diagnostic?.Cancel();
+        verificationDiagnostic?.Cancel();
     }
 
     private async void LoadImage_Click(object sender, RoutedEventArgs e)
@@ -755,11 +812,17 @@ public partial class MainWindow : Window
 
     private void Reset(bool disposeClient = true)
     {
+        referenceSelection?.Cancel();
+        model.CatalogMatches.Clear();
+        model.SelectedReference = null;
+        model.ReferenceSources = "";
+        model.DocumentPassages = "";
         watch?.Cancel();
         connection?.Cancel();
         connection?.Dispose();
         connection = null;
         diagnostic?.Cancel();
+        verificationDiagnostic?.Cancel();
         openReview?.Close();
         if (disposeClient) client?.Dispose();
         client = null;
@@ -779,7 +842,7 @@ public partial class MainWindow : Window
         model.Images.Clear();
         foreach (var capability in model.Capabilities)
             capability.Selected = false;
-        model.Streaming = model.Draft = model.CaseTitle = "";
+        model.Streaming = model.Draft = model.CaseTitle = model.VerificationStatus = "";
         model.CanPair = true;
         model.HasSession = false;
         model.Status = "Disconnesso";

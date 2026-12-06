@@ -51,7 +51,7 @@
           <StackPanel><TextBlock Text="{Binding ComputerSummary}" FontSize="32" FontWeight="SemiBold"/><TextBlock Text="{Binding SystemSummary}" FontSize="18" Foreground="#C4D5D9" Margin="0,6,0,0"/><TextBlock Text="{Binding InventoryNotice}" FontSize="14" Foreground="#90ABBB" Margin="0,6,0,0"/></StackPanel>
         </DockPanel>
         <StackPanel Visibility="{Binding IsHardware, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,18">
-          <WrapPanel><Button Content="Avvia _monitoraggio" Command="{Binding StartMonitoringCommand}" Style="{StaticResource PrimaryButton}"/><Button Content="_Ferma monitoraggio" Command="{Binding StopCommand}"/><Button Content="Leggi sensori" Command="{Binding SnapshotCommand}"/></WrapPanel>
+          <WrapPanel><Button Content="{Binding MonitoringActionLabel}" Command="{Binding StartMonitoringCommand}" Style="{StaticResource PrimaryButton}"/><Button Content="_Ferma monitoraggio" Command="{Binding StopCommand}"/><Button Content="Leggi sensori" Command="{Binding SnapshotCommand}"/></WrapPanel>
           <Expander Header="Configura monitoraggio e accesso"><StackPanel Margin="0,10"><Button Content="Durata e intervallo…" Click="OnConfigureMonitoring" IsEnabled="{Binding IsIdle}" HorizontalAlignment="Left"/><ComboBox ItemsSource="{Binding AccessProfiles}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding AccessProfile}" IsEnabled="{Binding IsIdle}" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="Profilo di accesso sensori"/></StackPanel></Expander>
         </StackPanel>
         <local:AdaptiveOverviewPanel x:Name="OverviewComposition">

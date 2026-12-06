@@ -68,7 +68,25 @@ public sealed record DiagnosticCaseEvidence(Guid SessionId, string Operation, st
             var state = Field(acquisition, "State") ?? root.GetProperty("state").GetString()!;
             var availability = Field(Rows("Smart").FirstOrDefault(), "Availability");
             var command = Rows("CommandSummary").FirstOrDefault();
+            var verification = Rows("Verification").FirstOrDefault();
             var findings = Rows("Findings").Select(row => Field(row, "Severity") + " · " + Field(row, "Explanation")).ToList();
+            bool configured = operation is "memory.verify" or "cpu.verify";
+            bool mismatch = configured && long.TryParse(Field(verification, "Mismatches"), out var differences) && differences > 0;
+            if (configured)
+            {
+                state = root.GetProperty("state").GetString()!;
+                if (verification.ValueKind == JsonValueKind.Object)
+                {
+                    string coverage = operation == "memory.verify"
+                        ? $"RAM: {Field(verification, "AllocatedBytes")}/{Field(verification, "RequestedBytes")} byte allocati · {Field(verification, "ComparedBytes")} byte confrontati · {Field(verification, "CompletedPasses")} passate"
+                        : $"CPU: {Field(verification, "CompletedOperations")} verifiche a risultato noto";
+                    coverage += $" · differenze {Field(verification, "Mismatches")} · nessuna certificazione di salute hardware";
+                    if (Field(verification, "UnavailableReason") is { Length: > 0 } reason) coverage += " · disponibilità: " + reason;
+                    findings.Add(coverage);
+                }
+            }
+            if (operation == "memory.events")
+                findings.Add($"Metadati memoria/WHEA: {Rows("MemoryAndWheaEvents").Count()} righe nel campione, non un conteggio complessivo né una certificazione di assenza guasti");
             var interpretation = Field(command, "Interpretation");
             if (interpretation is not null)
             {
@@ -85,7 +103,7 @@ public sealed record DiagnosticCaseEvidence(Guid SessionId, string Operation, st
             {
                 Component = selection.TryGetProperty("component", out var component)
                     ? new(component.GetProperty("inventoryExecutionId").GetGuid(), component.GetProperty("componentId").GetGuid()) : null,
-                Incomplete = state != "Completed" || interpretation == "Unknown" || Field(command, "Truncated") == "true" || Field(acquisition, "TransportTruncated") == "true" ||
+                Incomplete = state != "Completed" || mismatch || configured && Field(verification, "State") != "Completed" || interpretation == "Unknown" || Field(command, "Truncated") == "true" || Field(acquisition, "TransportTruncated") == "true" ||
                     operation == "storage.smart.read" && availability != "Available"
             };
 

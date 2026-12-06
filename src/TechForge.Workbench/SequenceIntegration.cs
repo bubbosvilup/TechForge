@@ -9,7 +9,7 @@ public partial class MainWindow
 {
     private async Task StartSequenceAsync()
     {
-        if (busy || workflowActive || diagram.Sequence.Busy || diagram.Thermal.Busy ||
+        if (busy || localOperationPending || diagnostic is not null || verificationPending || verificationDiagnostic is not null || workflowActive || diagram.Sequence.Busy || diagram.Thermal.Busy ||
             session is not { Approved: true, CaseId: { } caseId } approved ||
             current is not { IsArchived: false } || current.Id != caseId ||
             investigation is { Stage: not InvestigationStage.Ended }) return;

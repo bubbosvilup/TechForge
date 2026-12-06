@@ -11,7 +11,8 @@ namespace TechForge.Workbench;
 internal sealed partial class WorkbenchViewModel : ObservableObject
 {
     [ObservableProperty] private string status = "Disconnesso";
-    [ObservableProperty] private string caseTitle = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CaseHeading))] private string caseTitle = "";
+    public string CaseHeading => string.IsNullOrWhiteSpace(CaseTitle) ? "Nessuna lavorazione associata" : CaseTitle;
     [ObservableProperty] private string draft = "";
     [ObservableProperty] private string streaming = "";
     [ObservableProperty] private string proposalText = "";
@@ -23,8 +24,21 @@ internal sealed partial class WorkbenchViewModel : ObservableObject
     [ObservableProperty] private bool canPair = true;
     [ObservableProperty] private bool hasSession;
     [ObservableProperty] private bool canWrite;
+    [ObservableProperty] private bool canRunDiagnostics;
+    [ObservableProperty] private bool canRunVerification;
+    [ObservableProperty] private bool canStartMonitoring;
+    [ObservableProperty] private bool canCancelVerification;
+    [ObservableProperty] private string verificationStatus = "Nessuna verifica configurata avviata.";
     [ObservableProperty] private bool canCancelAi;
     [ObservableProperty] private bool canCancelDiagnostics;
+    [ObservableProperty] private string catalogQuery = "";
+    [ObservableProperty] private string catalogNotice = "Cerca il modello o la sigla nel catalogo pubblico del Hub. Nessun dato del PC viene inviato a motori di ricerca.";
+    [ObservableProperty] private DeviceReferenceRecord? selectedReference;
+    [ObservableProperty] private string referenceSources = "";
+    [ObservableProperty] private string documentQuery = "memory";
+    [ObservableProperty] private string documentPassages = "";
+    [ObservableProperty] private bool canReadDocument = true;
+    public ObservableCollection<DeviceReferenceHit> CatalogMatches { get; } = [];
     public ObservableCollection<TranscriptEntry> Transcript { get; } = [];
     public ObservableCollection<ImageEntry> Images { get; } = [];
     public ObservableCollection<CapabilityEntry> Capabilities { get; } =

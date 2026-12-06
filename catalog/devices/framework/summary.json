@@ -1,0 +1,19 @@
+{
+  "updatedAtUtc": "2026-12-06T15:05:44Z",
+  "devices": 7,
+  "sources": 9,
+  "byManufacturer": {
+    "Framework": 7
+  },
+  "byKind": {
+    "Notebook": 7
+  },
+  "byIdentityCoverage": {
+    "PageVerified": 7
+  },
+  "withDocumentLinks": 7,
+  "verifiedInteriorLayouts": 0,
+  "crawl": {
+    "responses": 9
+  }
+}

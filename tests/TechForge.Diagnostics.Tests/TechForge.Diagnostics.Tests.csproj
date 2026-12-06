@@ -5,12 +5,18 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1"><PrivateAssets>all</PrivateAssets></PackageReference>
     <ProjectReference Include="../../src/TechForge.Diagnostics/TechForge.Diagnostics.csproj" />
+    <ProjectReference Include="../../src/TechForge.Diagnostics.Worker/TechForge.Diagnostics.Worker.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/TechForge.Diagnostics.Center/TechForge.Diagnostics.Center.csproj" />
-    <Compile Include="../../src/TechForge.Core/Diagnostics.cs" Link="WorkbenchProtocol/Diagnostics.cs" />
+    <ProjectReference Include="../../src/TechForge.Core/TechForge.Core.csproj" />
     <Compile Include="../../src/TechForge.Workbench/DiagnosticRunner.cs" Link="WorkbenchProtocol/DiagnosticRunner.cs" />
     <Compile Include="../../src/TechForge.Workbench/SharedDiagnosticCollector.cs" Link="WorkbenchProtocol/SharedDiagnosticCollector.cs" />
     <Compile Include="../../src/TechForge.Workbench/WindowsCommandExecution.cs" Link="WorkbenchProtocol/WindowsCommandExecution.cs" />
     <Compile Include="../../src/TechForge.Workbench/CommandOutputWindow.cs" Link="WorkbenchProtocol/CommandOutputWindow.cs" />
     <Compile Include="../../src/TechForge.Workbench/WorkflowWindow.cs" Link="WorkbenchProtocol/WorkflowWindow.cs" />
   </ItemGroup>
+  <Target Name="CopyVerificationWorkerForTests" AfterTargets="Build">
+    <PropertyGroup><VerificationWorkerBuildDir>../../src/TechForge.Diagnostics.Worker/bin/$(Configuration)/net10.0-windows/$(RuntimeIdentifier)</VerificationWorkerBuildDir></PropertyGroup>
+    <ItemGroup><VerificationWorkerFiles Include="$(VerificationWorkerBuildDir)/**/*" Exclude="$(VerificationWorkerBuildDir)/publish/**;$(VerificationWorkerBuildDir)/win-x64/**;$(VerificationWorkerBuildDir)/win-arm64/**" /></ItemGroup>
+    <Copy SourceFiles="@(VerificationWorkerFiles)" DestinationFiles="@(VerificationWorkerFiles->'$(OutDir)DiagnosticWorker/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

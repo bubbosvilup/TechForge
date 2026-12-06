@@ -1,0 +1,174 @@
+{
+  "id": "asus-rog-strix-b560-a-gaming-wifi-e17906",
+  "model": "ROG STRIX B560-A GAMING WIFI",
+  "manufacturers": [
+    "ASUS",
+    "ASUSTeK COMPUTER INC."
+  ],
+  "sourceUrl": "https://dlcdnets.asus.com/pub/ASUS/mb/LGA1200/ROG_STRIX_B560-A_GAMING_WIFI/E17906_ROG_STRIX_B560-A_GAMING_WIFI_UM_web.pdf",
+  "sourceRevision": "E17906 · First Edition · January 2021",
+  "pdfPage": 14,
+  "orientation": "Lato componenti · porte posteriori a sinistra",
+  "parts": [
+    {
+      "id": "rear-io",
+      "label": "I/O posteriore",
+      "x": 0.01,
+      "y": 0.04,
+      "width": 0.12,
+      "height": 0.43
+    },
+    {
+      "id": "atx-12v",
+      "label": "ATX 12V",
+      "x": 0.22,
+      "y": 0.02,
+      "width": 0.11,
+      "height": 0.04
+    },
+    {
+      "id": "cpu-fans",
+      "label": "FAN / OPT",
+      "x": 0.59,
+      "y": 0.04,
+      "width": 0.13,
+      "height": 0.05
+    },
+    {
+      "id": "cpu-socket",
+      "label": "Socket LGA1200",
+      "x": 0.4,
+      "y": 0.17,
+      "width": 0.25,
+      "height": 0.25
+    },
+    {
+      "id": "dimm-a1",
+      "label": "DIMM_A1",
+      "x": 0.71,
+      "y": 0.07,
+      "width": 0.03,
+      "height": 0.44
+    },
+    {
+      "id": "dimm-a2",
+      "label": "DIMM_A2",
+      "x": 0.75,
+      "y": 0.07,
+      "width": 0.03,
+      "height": 0.44
+    },
+    {
+      "id": "dimm-b1",
+      "label": "DIMM_B1",
+      "x": 0.79,
+      "y": 0.07,
+      "width": 0.03,
+      "height": 0.44
+    },
+    {
+      "id": "dimm-b2",
+      "label": "DIMM_B2",
+      "x": 0.83,
+      "y": 0.07,
+      "width": 0.03,
+      "height": 0.44
+    },
+    {
+      "id": "atx-power",
+      "label": "ATX 24 pin",
+      "x": 0.94,
+      "y": 0.18,
+      "width": 0.04,
+      "height": 0.17
+    },
+    {
+      "id": "m2-1",
+      "label": "M.2_1",
+      "x": 0.16,
+      "y": 0.5,
+      "width": 0.025,
+      "height": 0.075
+    },
+    {
+      "id": "pcie-x16-1",
+      "label": "PCIEX16_1",
+      "x": 0.18,
+      "y": 0.59,
+      "width": 0.44,
+      "height": 0.035
+    },
+    {
+      "id": "chipset",
+      "label": "B560",
+      "x": 0.71,
+      "y": 0.65,
+      "width": 0.12,
+      "height": 0.085
+    },
+    {
+      "id": "pcie-x1-1",
+      "label": "PCIEX1_1",
+      "x": 0.18,
+      "y": 0.73,
+      "width": 0.105,
+      "height": 0.03
+    },
+    {
+      "id": "pcie-x16-2",
+      "label": "PCIEX16_2",
+      "x": 0.18,
+      "y": 0.8,
+      "width": 0.44,
+      "height": 0.035
+    },
+    {
+      "id": "pcie-x1-2",
+      "label": "PCIEX1_2",
+      "x": 0.18,
+      "y": 0.86,
+      "width": 0.105,
+      "height": 0.03
+    },
+    {
+      "id": "pcie-x1-3",
+      "label": "PCIEX1_3",
+      "x": 0.18,
+      "y": 0.93,
+      "width": 0.105,
+      "height": 0.03
+    },
+    {
+      "id": "m2-2",
+      "label": "M.2_2",
+      "x": 0.86,
+      "y": 0.84,
+      "width": 0.025,
+      "height": 0.08
+    },
+    {
+      "id": "sata",
+      "label": "SATA x6",
+      "x": 0.94,
+      "y": 0.6,
+      "width": 0.045,
+      "height": 0.3
+    },
+    {
+      "id": "battery",
+      "label": "CMOS",
+      "x": 0.29,
+      "y": 0.87,
+      "width": 0.09,
+      "height": 0.07
+    },
+    {
+      "id": "panel",
+      "label": "PANEL",
+      "x": 0.86,
+      "y": 0.97,
+      "width": 0.12,
+      "height": 0.025
+    }
+  ]
+}

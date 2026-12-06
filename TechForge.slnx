@@ -1,9 +1,11 @@
 <Solution>
+  <Folder Name="/tools/"><Project Path="tools/TechForge.Catalog.Cli/TechForge.Catalog.Cli.csproj" /></Folder>
   <Folder Name="/src/">
     <Project Path="src/TechForge.AI/TechForge.AI.csproj" />
     <Project Path="src/TechForge.App/TechForge.App.csproj" />
     <Project Path="src/TechForge.Core/TechForge.Core.csproj" />
     <Project Path="src/TechForge.Diagnostics/TechForge.Diagnostics.csproj" />
+    <Project Path="src/TechForge.Diagnostics.Worker/TechForge.Diagnostics.Worker.csproj" />
     <Project Path="src/TechForge.Diagnostics.Center/TechForge.Diagnostics.Center.csproj" />
     <Project Path="src/TechForge.Infrastructure/TechForge.Infrastructure.csproj" />
     <Project Path="src/TechForge.Mobile/TechForge.Mobile.csproj" />
@@ -12,5 +14,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/TechForge.Core.Tests/TechForge.Core.Tests.csproj" />
     <Project Path="tests/TechForge.Diagnostics.Tests/TechForge.Diagnostics.Tests.csproj" />
+    <Project Path="tests/TechForge.Workbench.Tests/TechForge.Workbench.Tests.csproj" />
   </Folder>
 </Solution>

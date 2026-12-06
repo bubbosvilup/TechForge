@@ -22,7 +22,7 @@ public partial class MainWindow
     private async void Workflows_Click(object sender, RoutedEventArgs e)
     {
         if (workflowWindow is { } opened) { opened.Activate(); return; }
-        if (busy || workflowActive || diagram.Sequence.Busy || diagram.Thermal.Busy || ActiveWorkflowScope(Guid.Empty) is null)
+        if (busy || localOperationPending || diagnostic is not null || verificationPending || verificationDiagnostic is not null || workflowActive || diagram.Sequence.Busy || diagram.Thermal.Busy || ActiveWorkflowScope(Guid.Empty) is null)
             return;
         var window = new WorkflowWindow { Owner = this };
         workflowWindow = window;
@@ -195,7 +195,7 @@ public partial class MainWindow
             async Task Dispatch()
             {
                 CheckScope();
-                if (workflowActive || busy || diagram.Sequence.Busy || diagram.Thermal.Busy ||
+                if (workflowActive || busy || localOperationPending || diagnostic is not null || verificationPending || verificationDiagnostic is not null || diagram.Sequence.Busy || diagram.Thermal.Busy ||
                     investigation is { Stage: not InvestigationStage.Ended }) return;
                 if (pendingResults.Count != 0)
                 {

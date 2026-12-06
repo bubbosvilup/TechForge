@@ -1,73 +1,44 @@
 <Window x:Class="TechForge.Workbench.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:diagram="clr-namespace:TechForge.Diagnostics.Center"
-        Title="TechForge Workbench" Width="880" Height="740" MinWidth="490" MinHeight="460">
-    <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
-    </Window.Resources>
-    <DockPanel Margin="18">
-        <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="TechForge Workbench" FontSize="26" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding CaseTitle}" Foreground="#A5D9F0" TextWrapping="Wrap" Margin="0,6"/>
-            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
-            <StackPanel Visibility="{Binding CanPair, Converter={StaticResource BooleanToVisibility}}">
-                <TextBlock Text="Indirizzo HTTPS del Hub"/>
-                <TextBox x:Name="Endpoint" AutomationProperties.Name="Indirizzo HTTPS del Hub"/>
-                <WrapPanel Margin="0,5">
-                    <TextBlock Text="Codice" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <PasswordBox x:Name="PairCode" Width="160" AutomationProperties.Name="Codice monouso"/>
-                    <Button Content="Carica profilo" Click="LoadProfile_Click"/>
-                    <Button Content="Rimuovi profilo" Click="ClearProfile_Click"/>
-                    <Button Content="_Associa al caso" Click="Pair_Click" Margin="8,0"/>
-                </WrapPanel>
-            </StackPanel>
-            <WrapPanel>
-                <Button Content="_Disconnetti" Click="Disconnect_Click" IsEnabled="{Binding HasSession}"/>
-                <Button Content="_Riconnetti" Click="Reconnect_Click" IsEnabled="{Binding HasSession}"/>
-                <Button Content="Annulla _diagnostica" Click="CancelDiagnostics_Click" IsEnabled="{Binding CanCancelDiagnostics}"/>
-            </WrapPanel>
-        </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-            <TextBox Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
-                     Height="68" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Messaggio del tecnico"
-                     IsEnabled="{Binding CanWrite}"/>
-            <WrapPanel>
-                <Button Content="_Salva messaggio" Click="Send_Click" IsEnabled="{Binding CanWrite}"/>
-                <Button Content="_Indaga" Click="StartInvestigation_Click" IsEnabled="{Binding CanStartInvestigation}"/>
-                <Button Content="Rispondi e continua" Tag="answer" Click="InvestigationAction_Click"
-                        Visibility="{Binding CanAnswerInvestigation, Converter={StaticResource BooleanToVisibility}}"/>
-                <Button Content="Chiedi all'_AI" Click="Ask_Click" IsEnabled="{Binding CanWrite}"/>
-                <Button Content="_Riprova AI" Click="Retry_Click" IsEnabled="{Binding CanWrite}"/>
-                <Button Content="A_nnulla AI" Click="CancelAi_Click" IsEnabled="{Binding CanCancelAi}"/>
-                <Button Content="S_creenshot" Click="Screenshot_Click" IsEnabled="{Binding CanWrite}"/>
-            </WrapPanel>
-            <Expander Header="Diagnostica locale" IsEnabled="{Binding CanWrite}">
-                <StackPanel>
-                    <ScrollViewer MaxHeight="112" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Capabilities}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <CheckBox Content="{Binding Description}" IsChecked="{Binding Selected}"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    </ScrollViewer>
-                    <WrapPanel>
-                        <Button Content="_Conferma operazioni selezionate" Click="Diagnostics_Click"/>
-                        <Button Content="Reinvia risultati in attesa" Click="Resubmit_Click"/><Button Content="Comando personalizzato · solo revisione" Click="CustomCommand_Click"/>
-                    </WrapPanel>
-                </StackPanel>
-            </Expander>
-        </StackPanel>
-        <ScrollViewer x:Name="History" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True">
-            <StackPanel>
-                <StackPanel Visibility="{Binding HasSession, Converter={StaticResource BooleanToVisibility}}">
-                    <diagram:AdaptiveOverviewPanel x:Name="DiagramWorkspace" Margin="0,0,0,20">
-                        <diagram:ComponentTopology/>
-                        <StackPanel DataContext="{Binding SelectedComponent}" Background="#192833">
-                            <Button Content="Procedure" Click="Workflows_Click" IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                            <Button Content="Salva riepilogo analisi" Click="SaveSequenceSummary_Click" IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=Window}}"/>
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:diagram="clr-namespace:TechForge.Diagnostics.Center"
+    xmlns:local="clr-namespace:TechForge.Workbench"
+    Title="TechForge · Postazione di lavoro" Width="1520" Height="920" MinWidth="960" MinHeight="600"
+    Background="#0D131D" Foreground="#E9F0F9" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="WorkspaceTheme.xaml"/></ResourceDictionary.MergedDictionaries><BooleanToVisibilityConverter x:Key="BooleanToVisibility"/><local:CatalogLabelConverter x:Key="CatalogLabel"/></ResourceDictionary></Window.Resources>
+    <Grid Margin="20,16,20,10" Background="{StaticResource WorkspaceBackground}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <DockPanel Margin="2,0,2,18">
+            <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right"><TextBlock Text="POSTAZIONE PORTATILE" Style="{StaticResource SectionLabel}" Margin="0,0,0,4"/><TextBlock Text="Chat e dati sul tuo Hub" Style="{StaticResource Caption}"/></StackPanel>
+            <StackPanel><TextBlock Text="TECHFORGE" FontSize="22" FontWeight="Bold" Foreground="#7DD8C5"/><TextBlock Text="Il banco di lavoro, in una sola vista" Style="{StaticResource Caption}" Margin="0,3,0,0"/></StackPanel>
+        </DockPanel>
+        <Grid Grid.Row="1" x:Name="WorkspaceShell">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="216" MinWidth="176"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*" MinWidth="360"/><ColumnDefinition Width="10"/><ColumnDefinition Width="364" MinWidth="300"/></Grid.ColumnDefinitions>
+            <Border x:Name="CaseRail" Style="{StaticResource WorkspaceCard}" Padding="16">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+
+                        <TextBlock Text="LAVORAZIONE" Style="{StaticResource SectionLabel}"/>
+                        <Border Background="#203D41" BorderBrush="#366B65" BorderThickness="1" CornerRadius="8" Padding="13"><StackPanel><TextBlock Text="CASO ASSOCIATO" FontSize="10" Foreground="#8BE1CF"/><TextBlock Text="{Binding CaseHeading}" FontSize="18" FontWeight="SemiBold" Margin="0,9,0,8"/><TextBlock Text="La conversazione e le evidenze restano collegate a questo caso." Style="{StaticResource Caption}"/></StackPanel></Border>
+                        <TextBlock Text="STRUMENTI DEL CASO" Style="{StaticResource SectionLabel}" Margin="0,28,0,12"/><Button Content="Rileva computer" Click="WorkspaceInventory_Click" IsEnabled="{Binding CanRunDiagnostics}" Style="{StaticResource PrimaryButton}" HorizontalContentAlignment="Left"/><Button Content="Procedure guidate" Click="Workflows_Click" IsEnabled="{Binding CanRunDiagnostics}" HorizontalContentAlignment="Left"/><Button Content="Annulla diagnostica" Click="CancelDiagnostics_Click" IsEnabled="{Binding CanCancelDiagnostics}" HorizontalContentAlignment="Left"/>
+                        <TextBlock Text="L’elenco completo delle lavorazioni è sull’Hub. Questa postazione accede soltanto al caso autorizzato." Style="{StaticResource Caption}" Margin="0,16,0,0"/>
+
+                    <StackPanel><Separator Background="#29374A" Margin="0,16"/><TextBlock Text="CONNESSIONE HUB" Style="{StaticResource SectionLabel}"/><TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" AutomationProperties.LiveSetting="Polite"/>
+                        <Expander Header="Associazione e accesso" Margin="0,12,0,8" IsExpanded="{Binding CanPair, Mode=OneWay}"><StackPanel Margin="0,10,0,0">
+                            <StackPanel Visibility="{Binding CanPair, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="Indirizzo HTTPS dell’Hub" Style="{StaticResource Caption}"/><TextBox x:Name="Endpoint" Margin="0,5,0,10" AutomationProperties.Name="Indirizzo HTTPS del Hub"/><TextBlock Text="Codice monouso" Style="{StaticResource Caption}"/><PasswordBox x:Name="PairCode" Margin="0,5,0,10" AutomationProperties.Name="Codice monouso"/><Button Content="_Associa al caso" Click="Pair_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Carica profilo" Click="LoadProfile_Click"/><Button Content="Rimuovi profilo" Click="ClearProfile_Click"/></StackPanel>
+                            <Button Content="_Riconnetti" Click="Reconnect_Click" IsEnabled="{Binding HasSession}"/><Button Content="_Disconnetti" Click="Disconnect_Click" IsEnabled="{Binding HasSession}"/>
+                        </StackPanel></Expander>
+                    </StackPanel>
+                </StackPanel></ScrollViewer>
+            </Border>
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Larghezza pannello lavorazione"/>
+            <Grid Grid.Column="2" x:Name="DiagramWorkspace">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="1.3*" MinHeight="180"/><RowDefinition Height="10"/><RowDefinition Height="*" MinHeight="160"/></Grid.RowDefinitions>
+                <TabControl x:Name="WorkspaceTabs" Margin="0,0,0,12" AutomationProperties.Name="Pannelli della postazione">
+                    <TabControl.Template><ControlTemplate TargetType="TabControl"><TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/></ControlTemplate></TabControl.Template>
+                    <TabItem Header="_Dettagli"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                        <TextBlock Text="COMPONENTE SELEZIONATO" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock x:Name="SelectionHint" Text="Seleziona un componente nel diagramma. Puoi iniziare dalla conversazione e rilevare il sistema quando serve." Margin="0,0,0,12"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SelectedComponent}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                        <StackPanel DataContext="{Binding SelectedComponent}"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                             <TextBlock Text="{Binding Title}" Foreground="#8CDEC6" FontSize="16" Margin="14,12,14,0"/>
                             <TextBlock Text="{Binding Model}" FontSize="25" TextWrapping="Wrap" Margin="14,4"/>
                             <TextBlock Text="{Binding HealthText}" Foreground="{Binding StateColor}" Margin="14,0"/>
@@ -79,17 +50,60 @@
                             <StackPanel Visibility="{Binding IsStorage, Converter={StaticResource BooleanToVisibility}}" Margin="14,6">
                                 <TextBlock Text="{Binding CapacityText}" FontSize="20"/>
                                 <ItemsControl ItemsSource="{Binding Volumes}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,5"><TextBlock Text="{Binding Label}" TextWrapping="Wrap"/><TextBlock Text="{Binding Usage}" TextWrapping="Wrap"/><ProgressBar Height="6" Foreground="#84CBBD" Background="#39544F" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}" Visibility="{Binding UsageKnown, Converter={StaticResource BooleanToVisibility}}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-                                <WrapPanel IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=Window}}"><Button Content="Ispeziona disco" Tag="storage.inspect" Click="SelectedStorage_Click"/><Button Content="Leggi SMART/NVMe" Tag="storage.smart.read" Click="SelectedStorage_Click"/><Button Content="Interpreta evidenza" Tag="storage.health.analyze" Click="SelectedStorage_Click"/></WrapPanel>
+                                <WrapPanel IsEnabled="{Binding DataContext.CanRunDiagnostics, RelativeSource={RelativeSource AncestorType=Window}}"><Button Content="Ispeziona disco" Tag="storage.inspect" Click="SelectedStorage_Click"/><Button Content="Leggi SMART/NVMe" Tag="storage.smart.read" Click="SelectedStorage_Click"/><Button Content="Interpreta evidenza" Tag="storage.health.analyze" Click="SelectedStorage_Click"/></WrapPanel>
                                 <ItemsControl ItemsSource="{Binding Findings}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#F6BD69"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                             </StackPanel>
                             <TextBlock Text="{Binding Scope}" Foreground="#B5C9CD" TextWrapping="Wrap" Margin="14,6"/>
                         </StackPanel>
-                    </diagram:AdaptiveOverviewPanel>
-                </StackPanel>
+
+                    </StackPanel></ScrollViewer></TabItem>
+                    <TabItem Header="_Monitoraggio"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                        <TextBlock Text="TEMPERATURE E SENSORI" Style="{StaticResource SectionLabel}"/><TextBlock Text="{Binding Thermal.Summary}" FontSize="16" Margin="0,0,0,12"/>
+                        <WrapPanel IsEnabled="{Binding DataContext.HasSession, RelativeSource={RelativeSource AncestorType=Window}}"><Button Content="Avvia monitoraggio" IsEnabled="{Binding DataContext.CanStartMonitoring, RelativeSource={RelativeSource AncestorType=Window}}" Click="WorkspaceMonitor_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Ferma raccolta" Click="WorkspaceStopMonitor_Click"/><Button Content="Mostra valori sul diagramma" Click="WorkspaceThermalOverlay_Click"/></WrapPanel>
+                        <TextBlock Text="Continua fino a Ferma, disconnessione o scadenza della sessione autorizzata. La chat resta disponibile; le suite RAM/CPU possono affiancare il monitoraggio. Lo storico locale conserva gli ultimi 300 campioni per sensore." Style="{StaticResource Caption}" Margin="0,2,0,12"/>
+                        <diagram:ThermalChart x:Name="WorkspaceThermalChart" Height="170" AutomationProperties.Name="Cronologia delle temperature della lavorazione"/>
+                        <ItemsControl x:Name="WorkspaceSensorLegend" Margin="0,10,0,0"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Caption}" Margin="0,0,0,8"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                    </StackPanel></ScrollViewer></TabItem>
+                    <TabItem Header="_Verifiche"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                        <TextBlock Text="ANALISI E OPERAZIONI" Style="{StaticResource SectionLabel}"/>
+                        <WrapPanel IsEnabled="{Binding DataContext.HasSession, RelativeSource={RelativeSource AncestorType=Window}}"><Button Content="Analizza componenti" Click="WorkspaceSequence_Click" Style="{StaticResource PrimaryButton}"/><Button Content="Pausa" Click="WorkspacePauseSequence_Click"/><Button Content="Riprendi" Click="WorkspaceResumeSequence_Click"/><Button Content="Interrompi" Click="WorkspaceStopSequence_Click"/><Button Content="Salva riepilogo" Click="SaveSequenceSummary_Click"/></WrapPanel>
+                        <TextBlock x:Name="WorkspaceSequenceStatus" Style="{StaticResource Caption}" Margin="0,4,0,12"/>
+                        <Expander Header="Scegli operazioni locali" IsEnabled="{Binding DataContext.CanRunDiagnostics, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Margin="0,8"><ItemsControl ItemsSource="{Binding DataContext.Capabilities, RelativeSource={RelativeSource AncestorType=Window}}"><ItemsControl.ItemTemplate><DataTemplate><CheckBox IsChecked="{Binding Selected}"><TextBlock Text="{Binding Description}"/></CheckBox></DataTemplate></ItemsControl.ItemTemplate></ItemsControl><WrapPanel Margin="0,12,0,0"><Button Content="Conferma selezione" Click="Diagnostics_Click"/><Button Content="Reinvia risultati in attesa" Click="Resubmit_Click"/><Button Content="Comando personalizzato · solo revisione" Click="CustomCommand_Click"/></WrapPanel></StackPanel></Expander>
+                        <TextBlock Text="VERIFICHE A RISULTATI NOTI" Style="{StaticResource SectionLabel}" Margin="0,16,0,8"/><WrapPanel><Button IsEnabled="{Binding DataContext.CanRunVerification, RelativeSource={RelativeSource AncestorType=Window}}" Content="Configura suite RAM" Tag="Memory" Click="WorkspaceConfiguredVerification_Click"/><Button IsEnabled="{Binding DataContext.CanRunVerification, RelativeSource={RelativeSource AncestorType=Window}}" Content="Configura verifica CPU" Tag="Cpu" Click="WorkspaceConfiguredVerification_Click"/><Button IsEnabled="{Binding DataContext.CanRunDiagnostics, RelativeSource={RelativeSource AncestorType=Window}}" Content="Controllo rapido · 64 MiB" Click="WorkspaceMemoryCheck_Click"/><Button Content="Ferma verifica RAM/CPU" Click="WorkspaceStopVerification_Click" IsEnabled="{Binding DataContext.CanCancelVerification, RelativeSource={RelativeSource AncestorType=Window}}"/></WrapPanel><TextBlock Text="{Binding DataContext.VerificationStatus, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource Caption}" Margin="0,8,0,0"/><TextBlock Text="RAM: budget configurabile, fino alla disponibilità rilevata con riserva per Windows; modalità virtuale o fisica AWE e 18/146 operazioni e ritenzione opzionale. CPU: carico parallelo e confronto di risultati noti. Consenso locale, arresto e copertura parziale restano espliciti. La verifica offline della RAM occupata da Windows e i test VRAM/GPU richiedono percorsi separati." Style="{StaticResource Caption}" Margin="0,8,0,0"/>
+                    </StackPanel></ScrollViewer></TabItem>
+                    <TabItem Header="_Registro"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel><TextBlock Text="REGISTRO DELL’ANALISI" Style="{StaticResource SectionLabel}"/><TextBlock x:Name="WorkspaceSequenceLog" Style="{StaticResource Caption}" Text="Nessuna analisi avviata. La cronologia originale del caso resta nella chat."/></StackPanel></ScrollViewer></TabItem>
+                    <TabItem Header="_Catalogo"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                        <TextBlock Text="MODELLI E DOCUMENTAZIONE" Style="{StaticResource SectionLabel}"/><Button Content="Cerca modello rilevato" Click="SearchDetectedModel_Click" IsEnabled="{Binding HasComponents}" HorizontalAlignment="Left"/>
+                        <TextBlock Text="Cerca nei riferimenti pubblici. I dati del modello restano separati dalle osservazioni della lavorazione." Style="{StaticResource Caption}" Margin="0,0,0,10"/>
+                        <DockPanel><Button DockPanel.Dock="Right" Content="Cerca sul Hub" Click="SearchDeviceReferences_Click" IsEnabled="{Binding DataContext.HasSession, RelativeSource={RelativeSource AncestorType=Window}}"/><TextBox Text="{Binding DataContext.CatalogQuery, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Modello da cercare nel catalogo" Margin="0,0,8,6"/></DockPanel>
+                        <TextBlock Text="{Binding DataContext.CatalogNotice, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource Caption}" Margin="0,4,0,10"/>
+                        <ListBox ItemsSource="{Binding DataContext.CatalogMatches, RelativeSource={RelativeSource AncestorType=Window}}" SelectionChanged="DeviceReferenceSelection_Changed" MaxHeight="170" Background="#101925" Foreground="#E5EEF8" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Modelli del catalogo pubblico"><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListBox.ItemContainerStyle><ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8"><TextBlock Text="{Binding ModelName}" FontWeight="SemiBold"/><TextBlock Foreground="#9DADC3" FontSize="11"><Run Text="{Binding Manufacturer, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Kind, Converter={StaticResource CatalogLabel}, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Coverage.Identity, Converter={StaticResource CatalogLabel}, Mode=OneWay}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
+                        <StackPanel DataContext="{Binding DataContext.SelectedReference, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,16,0,0"><TextBlock Text="{Binding ModelName}" FontSize="21" FontWeight="SemiBold"/><TextBlock Text="{Binding SourceUri}" Style="{StaticResource Caption}" Margin="0,4,0,8"/><Button Content="Apri pagina del produttore" Click="OpenReferenceSource_Click" HorizontalAlignment="Left"/>
+                            <ItemsControl ItemsSource="{Binding Facts}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Margin="0,3"><Run Text="{Binding Key, Converter={StaticResource CatalogLabel}, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Value, Mode=OneWay}"/><Run Text=" (capacità documentata del modello)"/></TextBlock></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                            <TextBlock Text="Cerca nel PDF sul Hub (termini del manuale, es. memory, battery, SSD)" Style="{StaticResource Caption}" Margin="0,12,0,4"/><TextBox Text="{Binding DataContext.DocumentQuery, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Termini da cercare nel manuale"/>
+                            <ItemsControl ItemsSource="{Binding Documentation}"><ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,6"><Button Content="{Binding Title}" Tag="{Binding}" ToolTip="{Binding Uri}" Click="OpenReferenceSource_Click" HorizontalContentAlignment="Left"/><Button Content="Recupera PDF e cerca sul Hub" Tag="{Binding}" Click="ReadManufacturerDocument_Click" IsEnabled="{Binding DataContext.CanReadDocument, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left"/><TextBlock Style="{StaticResource Caption}"><Run Text="{Binding Kind, Converter={StaticResource CatalogLabel}, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Verification, Converter={StaticResource CatalogLabel}, Mode=OneWay}"/></TextBlock></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                        </StackPanel>
+                        <TextBox Text="{Binding DataContext.DocumentPassages, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="320" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Estratti documentati del manuale"/>
+                        <Expander Header="Fonti e provenienza"><TextBox Text="{Binding DataContext.ReferenceSources, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="200" VerticalScrollBarVisibility="Auto"/></Expander>
+                    </StackPanel></ScrollViewer></TabItem>
+                </TabControl>
+                <Border Grid.Row="1" x:Name="DevicePanel" Style="{StaticResource WorkspaceCard}" Background="#111D29" Padding="14">
+                    <DockPanel><DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><TextBlock Text="Zoom" Style="{StaticResource Caption}" Margin="0,0,8,0"/><Slider Minimum="1" Maximum="3" Value="{Binding Zoom, ElementName=DeviceDiagram}" Width="92" TickFrequency="0.25" SmallChange="0.25" LargeChange="0.5" Foreground="#7DD8C5" AutomationProperties.Name="Ingrandimento del diagramma" ToolTip="Ingrandisci e scorri il diagramma; 1 corrisponde alla vista intera"/></StackPanel><TextBlock Text="IL DISPOSITIVO" Style="{StaticResource SectionLabel}" Margin="0"/></DockPanel>
+                        <diagram:ComponentTopology x:Name="DeviceDiagram" DiagramOnly="True"/>
+                    </DockPanel>
+                </Border>
+                <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Altezza diagramma e pannello modulare"/>
+                <Border Grid.Row="3" x:Name="ModularPanel" Style="{StaticResource WorkspaceCard}" Padding="18"><ContentControl Content="{Binding SelectedContent, ElementName=WorkspaceTabs}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/></Border>
+            </Grid>
+            <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Larghezza chat"/>
+            <Border Grid.Column="4" x:Name="ChatPanel" Style="{StaticResource WorkspaceCard}" Padding="18">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,0,14"><TextBlock Text="CHAT DELLA LAVORAZIONE" Style="{StaticResource SectionLabel}" Margin="0,0,0,6"/><TextBlock Text="Ragioniamo sul PC" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="Messaggi, foto ed evidenze nello stesso contesto." Style="{StaticResource Caption}" Margin="0,6,0,0"/></StackPanel>
+                    <Grid Grid.Row="1"><ScrollViewer x:Name="History" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True"><StackPanel>
                 <ItemsControl ItemsSource="{Binding Transcript}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="#20262D" Padding="10" Margin="0,0,0,6">
+                            <Border Background="#1B293A" Padding="14" CornerRadius="8" Margin="0,0,0,10">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Header}" Foreground="#A5D9F0" FontWeight="SemiBold"/>
                                     <TextBox Text="{Binding Content, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True"
@@ -137,7 +151,18 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </StackPanel>
-        </ScrollViewer>
-    </DockPanel>
+
+                    </StackPanel></ScrollViewer>
+                    <TextBlock Text="Descrivi il problema o aggiungi una foto. La chat sarà disponibile dopo l’associazione con l’Hub." VerticalAlignment="Center" Margin="8"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}"><Style.Triggers><DataTrigger Binding="{Binding HasSession}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                    </Grid>
+                    <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                        <TextBox x:Name="MessageComposer" Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxHeight="170" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Messaggio del tecnico" IsEnabled="{Binding CanWrite}"/>
+                        <WrapPanel Margin="0,10,0,0"><Button Content="_Salva messaggio" Click="Send_Click" IsEnabled="{Binding CanWrite}" Style="{StaticResource PrimaryButton}"/><Button Content="Chiedi all’_AI" Click="Ask_Click" IsEnabled="{Binding CanWrite}"/><Button Content="_Indaga" Click="StartInvestigation_Click" IsEnabled="{Binding CanStartInvestigation}"/><Button Content="Rispondi e continua" Tag="answer" Click="InvestigationAction_Click" Visibility="{Binding CanAnswerInvestigation, Converter={StaticResource BooleanToVisibility}}"/></WrapPanel>
+                        <Expander Header="Allegati e altre azioni"><WrapPanel Margin="0,10,0,0"><Button Content="Screenshot" Click="Screenshot_Click" IsEnabled="{Binding CanWrite}"/><Button Content="Riprova AI" Click="Retry_Click" IsEnabled="{Binding CanWrite}"/><Button Content="Annulla AI" Click="CancelAi_Click" IsEnabled="{Binding CanCancelAi}"/></WrapPanel></Expander>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+        <DockPanel Grid.Row="2" Margin="2,12,2,0"><TextBlock Text="TECHFORGE / WORKBENCH" FontSize="10" Foreground="#72869F"/><TextBlock Text="Caso isolato · autorizzazioni locali · dati custoditi dall’Hub" FontSize="10" Foreground="#72869F" HorizontalAlignment="Right"/></DockPanel>
+    </Grid>
 </Window>

@@ -34,7 +34,8 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
                 throw new InvalidOperationException("Operazione già acquisita o limite delle autorizzazioni raggiunto.");
         }
         using var limit = new CancellationTokenSource(testTimeout ?? TimeSpan.FromSeconds(capability.TimeoutSeconds));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation);
+        using var permitExpiry = new CancellationTokenSource(permit.ExpiresAtUtc - started);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellation, permitExpiry.Token);
         var state = DiagnosticExecutionState.Completed;
         var output = Empty;
         var privilege = DiagnosticPrivilege.Unknown;
@@ -54,14 +55,16 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
                 DiagnosticRegistry.ValidateResult(permit, new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege));
                 return new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege);
             }
-            if (boundedCollection is not null && (capability.SideEffects == "BoundedMonitoring" || awaitBoundRelease))
+            if (boundedCollection is not null && (capability.SideEffects is "BoundedMonitoring" or "ContinuousMonitoring" or "ResourceIntensive" || awaitBoundRelease))
             {
                 var remaining = permit.ExpiresAtUtc - DateTimeOffset.UtcNow;
                 if (remaining <= TimeSpan.Zero) throw new OperationCanceledException();
                 using var expiry = new CancellationTokenSource(remaining);
                 using var boundToken = CancellationTokenSource.CreateLinkedTokenSource(linked.Token, expiry.Token);
                 output = await boundedCollection(permit, boundToken.Token);
-                boundToken.Token.ThrowIfCancellationRequested();
+                if (!capability.PreservesPartialEvidence) boundToken.Token.ThrowIfCancellationRequested();
+                else if (boundToken.IsCancellationRequested)
+                    state = cancellation.IsCancellationRequested ? DiagnosticExecutionState.Cancelled : DiagnosticExecutionState.TimedOut;
             }
             else
             {
@@ -69,11 +72,20 @@ internal sealed class DiagnosticRunner(IDiagnosticCollector collector, TimeSpan?
                     ? bound.CollectAsync(permit, linked.Token)
                     : capability.RequiresComponent ? throw new InvalidOperationException("Componente non risolvibile.")
                     : collector.CollectAsync(capability.Id, linked.Token);
-                output = await collection.WaitAsync(linked.Token);
+                // This sealed resource operation owns a private allocation; await its cancellation cleanup.
+                output = capability.SideEffects == "ResourceIntensive" ? await collection : await collection.WaitAsync(linked.Token);
             }
-            linked.Token.ThrowIfCancellationRequested();
+            if (!capability.PreservesPartialEvidence) linked.Token.ThrowIfCancellationRequested();
+            if (capability.IsConfiguredVerification && output.TryGetProperty("Verification", out var rows) && rows.GetArrayLength() == 1)
+            {
+                var terminal = rows[0].GetProperty("State").GetString();
+                state = linked.IsCancellationRequested ? cancellation.IsCancellationRequested ? DiagnosticExecutionState.Cancelled : DiagnosticExecutionState.TimedOut :
+                    Enum.TryParse<DiagnosticExecutionState>(terminal, out var mapped) ? mapped : DiagnosticExecutionState.Failed;
+            }
             if (!output.EnumerateObject().Any())
-                state = DiagnosticExecutionState.Unavailable;
+                state = linked.IsCancellationRequested
+                    ? cancellation.IsCancellationRequested ? DiagnosticExecutionState.Cancelled : DiagnosticExecutionState.TimedOut
+                    : DiagnosticExecutionState.Unavailable;
             DiagnosticRegistry.ValidateResult(permit, new(permit.Id, started, DateTimeOffset.UtcNow, state, output, privilege));
         }
         catch (OperationCanceledException)

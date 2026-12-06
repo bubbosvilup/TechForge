@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using TechForge.Core;
 namespace TechForge.Mobile;
 
-public enum DeviceProfile { Technician, Repair }
+public enum DeviceProfile { Technician, Repair, ChatPhoto }
 public sealed record PairingGrant(string Code,DateTimeOffset ExpiresAt,DeviceProfile Profile,Guid? CaseId,int RepairMinutes=240);
 public sealed class DeviceSession
 {
@@ -72,7 +72,8 @@ public sealed class DeviceSessions(TimeProvider? time=null) : IDisposable
         if(token is null||token.Length!=64)return null;
         lock(gate)return sessions.TryGetValue(Hash(token),out var s)&&Alive(s)&&(pending||s.Approved)?s:null;
     }
-    public bool Authorized(DeviceSession s,Guid caseId)=>Alive(s)&&s.Approved&&(s.Profile==DeviceProfile.Technician||s.CaseId==caseId);
+    public bool Authorized(DeviceSession s,Guid caseId)=>Alive(s)&&s.Approved&&(s.Profile is DeviceProfile.Technician or DeviceProfile.ChatPhoto||s.CaseId==caseId);
+    public void RequireConversationAccess(DeviceSession s){if(!Alive(s)||!s.Approved||s.Profile is not (DeviceProfile.Technician or DeviceProfile.ChatPhoto))throw new HubAccessException(403,"Accesso alle conversazioni del laboratorio non autorizzato.");}
     public void Require(DeviceSession s,Guid caseId){if(!Authorized(s,caseId))throw new HubAccessException(403,"Sessione scaduta o lavorazione non autorizzata.");}
     public void RequireTechnician(DeviceSession s){if(!Alive(s)||!s.Approved||s.Profile!=DeviceProfile.Technician)throw new HubAccessException(403,"Operazione riservata al dispositivo tecnico autorizzato.");}
     public bool Alive(DeviceSession s)=>!s.Revoked&&!s.Cancellation.IsCancellationRequested&&s.ExpiresAt>Now;
