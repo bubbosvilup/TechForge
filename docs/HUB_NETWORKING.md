@@ -1,5 +1,7 @@
 # Hub networking - milestone 04
 
+Same-PC native Workbench setup: [local HTTPS quick start](LOCAL_QUICKSTART.md). Explicit local HTTPS uses only 127.0.0.1 and a validated trusted localhost certificate, with Secure cookies and no automatic trust/firewall/listener changes. LAN mode remains separate and mutually exclusive.
+
 ## Hosting and service ownership
 
 TechForge.App remains the composition root and the Windows/WPF application. TechForge.Mobile now implements the shared embedded ASP.NET Core 10 Kestrel server, device sessions, case event distribution and embedded buildless HTML/CSS/JavaScript client. Mobile depends on Core and AI; it does not depend on Infrastructure or WPF. App supplies its existing IRepairRepository, IAttachmentService, AiEngine and run-store instances. Kestrel has HTTP infrastructure services but creates no second repository, provider engine, SQLite process or attachment root.

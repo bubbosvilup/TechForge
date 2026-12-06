@@ -54,6 +54,7 @@ foreach ($name in @('devices.jsonl', 'sources.jsonl')) {
 }
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs/HARDWARE_VERIFICATION.md') -Destination (Join-Path $deliveryRoot 'HARDWARE_VERIFICATION.md')
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs/HARDWARE_CHECKPOINT_20261206.md') -Destination (Join-Path $deliveryRoot 'CHECKPOINT.md')
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs/LOCAL_QUICKSTART.md') -Destination (Join-Path $deliveryRoot 'QUICKSTART_LOCALE.md')
 @'
 TECHFORGE - CHECKPOINT DI SVILUPPO, NON CERTIFICAZIONE HARDWARE
 
@@ -62,6 +63,7 @@ Workbench-USB/TechForge.Workbench.exe: copiare TUTTA la cartella sulla USB, incl
 Il runtime Windows x64 e incluso. Nessun servizio o listener parte automaticamente.
 I dati predefiniti sono in Data accanto all'eseguibile; per l'archivio esistente configura esplicitamente lo stesso percorso prima dell'avvio.
 Il Workbench richiede associazione e approvazione sul medesimo Hub.
+Per provare entrambe le app sullo stesso PC: QUICKSTART_LOCALE.md, HTTPS locale e fiducia del certificato configurata manualmente.
 Il telefono usa /capture/ su quel Hub; LAN richiede HTTPS e certificato attendibile esplicitamente configurati.
 
 Verifiche: suite RAM configurabile, memoria virtuale o pagine fisiche AWE, CPU a risultati noti,

@@ -9,6 +9,7 @@ public sealed class HubNetworkOptions
     public int Port { get; set; }=8787;
     public int RepairSessionMinutes { get; set; }=240;
     public bool EnableLan { get; set; }
+    public bool EnableLoopbackHttps { get; set; }
     public string HostName { get; set; }="127.0.0.1";
     public string CertificateThumbprint { get; set; }="";
     public bool CertificateInLocalMachine { get; set; }
@@ -17,10 +18,12 @@ public sealed class HubNetworkOptions
         if(Port is <1 or >65535||!IPAddress.TryParse(BindAddress,out var address))throw new ArgumentException("Indirizzo IP o porta (1-65535) non valido.");
         if(!EnableLan)
         {
-            if(!address.Equals(IPAddress.Loopback)||HostName!="127.0.0.1")throw new ArgumentException("Senza attivazione LAN e ammesso soltanto http://127.0.0.1.");
+            if(!address.Equals(IPAddress.Loopback)|| (EnableLoopbackHttps ? HostName is not ("localhost" or "127.0.0.1") : HostName!="127.0.0.1"))
+                throw new ArgumentException("Modalità locale: IP 127.0.0.1; nome localhost o 127.0.0.1 per HTTPS, 127.0.0.1 per HTTP.");
         }
         else
         {
+            if(EnableLoopbackHttps)throw new ArgumentException("Scegliere HTTPS locale oppure LAN, non entrambi.");
             if(!IsPrivateAddress(address)||!NetworkInterface.GetAllNetworkInterfaces().SelectMany(n=>n.GetIPProperties().UnicastAddresses).Any(a=>a.Address.Equals(address)))throw new ArgumentException("LAN: scegliere un indirizzo privato assegnato a questa macchina, non wildcard, pubblico o loopback.");
             if(Uri.CheckHostName(HostName)==UriHostNameType.Unknown||HostName.Contains(':')||HostName.Contains('/'))throw new ArgumentException("Nome HTTPS non valido; usare DNS o IPv4 senza schema, porta o percorso.");
         }
@@ -41,7 +44,7 @@ public sealed class HubNetworkOptions
     }
     public X509Certificate2 LoadCertificate()
     {
-        if(string.IsNullOrWhiteSpace(CertificateThumbprint))throw new ArgumentException("LAN bloccata: configurare un certificato server HTTPS attendibile con chiave privata e SAN appropriato.");
+        if(string.IsNullOrWhiteSpace(CertificateThumbprint))throw new ArgumentException("HTTPS bloccato: configurare un certificato server attendibile con chiave privata e SAN appropriato.");
         using var store=new X509Store(StoreName.My,CertificateInLocalMachine?StoreLocation.LocalMachine:StoreLocation.CurrentUser);store.Open(OpenFlags.ReadOnly);
         var found=store.Certificates.Find(X509FindType.FindByThumbprint,CertificateThumbprint.Replace(" ",""),false);
         if(found.Count!=1)throw new ArgumentException("Certificato non trovato in Personal/My nello store selezionato.");

@@ -48,15 +48,15 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
         {
             IsTransitioning=true;
             if(app is not null)return;
-            options=new(){BindAddress=options.BindAddress,Port=options.Port,EnableLan=options.EnableLan,HostName=options.HostName,CertificateThumbprint=options.CertificateThumbprint,CertificateInLocalMachine=options.CertificateInLocalMachine};
+            options=new(){BindAddress=options.BindAddress,Port=options.Port,EnableLan=options.EnableLan,EnableLoopbackHttps=options.EnableLoopbackHttps,HostName=options.HostName,CertificateThumbprint=options.CertificateThumbprint,CertificateInLocalMachine=options.CertificateInLocalMachine};
             var address=options.ValidateAddress();
-            if(options.EnableLan)
+            if(options.EnableLan||options.EnableLoopbackHttps)
             {
                 certificate=await Task.Run(options.LoadCertificate,token).ConfigureAwait(false);
                 var addresses=await Dns.GetHostAddressesAsync(options.HostName,token).ConfigureAwait(false);
-                if(!addresses.Contains(address))throw new ArgumentException("Il nome HTTPS non risolve verso l'indirizzo LAN selezionato.");
+                if(!addresses.Contains(address))throw new ArgumentException("Il nome HTTPS non risolve verso l'indirizzo selezionato.");
             }
-            var addressUri=new Uri($"{(options.EnableLan?"https":"http")}://{options.HostName}:{options.Port}");
+            var addressUri=new Uri($"{(options.EnableLan||options.EnableLoopbackHttps?"https":"http")}://{options.HostName}:{options.Port}");
             var origin=new UriBuilder(addressUri.Scheme,addressUri.IdnHost,addressUri.Port).Uri.GetLeftPart(UriPartial.Authority);
             var builder=WebApplication.CreateSlimBuilder(new WebApplicationOptions{ApplicationName=typeof(HubServer).Assembly.FullName,EnvironmentName="Production",Args=[]});
             // No environment URL/Kestrel endpoints, telemetry, reverse proxies or request/token logs.
@@ -84,7 +84,7 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
                 {
                     if(!string.Equals(c.Request.Host.Value,new Uri(origin).Authority,StringComparison.OrdinalIgnoreCase)||!options.EnableLan&&!IPAddress.IsLoopback(c.Connection.RemoteIpAddress!))throw new HubAccessException(403,"Host o indirizzo non autorizzato.");
                     if(options.EnableLan&&c.Connection.RemoteIpAddress is {} remote&&!IPAddress.IsLoopback(remote)&&!HubNetworkOptions.IsPrivateAddress(remote))throw new HubAccessException(403,"Client esterno alla rete privata del laboratorio.");
-                    if(options.EnableLan&&!c.Request.IsHttps)throw new HubAccessException(403,"HTTPS obbligatorio per LAN.");
+                    if((options.EnableLan||options.EnableLoopbackHttps)&&!c.Request.IsHttps)throw new HubAccessException(403,"HTTPS obbligatorio per questa modalità.");
                     var requestOrigin=c.Request.Headers.Origin.ToString();
                     if(requestOrigin.Length>0&&!string.Equals(requestOrigin,origin,StringComparison.OrdinalIgnoreCase)||c.Request.Headers["Sec-Fetch-Site"]=="cross-site")throw new HubAccessException(403,"Origine non autorizzata.");
                     c.Items["transportCancellation"]=c.RequestAborted;
@@ -122,7 +122,7 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
             web.MapPost("/api/pair",(PairRequest input,HttpContext c)=>
             {
                 var (tokenValue,device)=sessions.Redeem(input.Code,input.Name,c.Connection.RemoteIpAddress!.ToString(),input.RepairOnly);
-                c.Response.Cookies.Append("tf-session",tokenValue,new CookieOptions{HttpOnly=true,Secure=options.EnableLan,SameSite=SameSiteMode.Strict,Path="/",IsEssential=true});
+                c.Response.Cookies.Append("tf-session",tokenValue,new CookieOptions{HttpOnly=true,Secure=options.EnableLan||options.EnableLoopbackHttps,SameSite=SameSiteMode.Strict,Path="/",IsEssential=true});
                 return Results.Json(SessionView(device));
             }).RequireRateLimiting("pair");
             web.MapGet("/api/session",(HttpContext c)=>Results.Json(SessionView(Device(c))));
@@ -287,7 +287,7 @@ public sealed partial class HubServer(IRepairRepository repository,IAttachmentSe
             MapInvestigations(web);
             engine.Progressed+=OnProgress;
             try{await web.StartAsync(token).ConfigureAwait(false);}catch{engine.Progressed-=OnProgress;await web.DisposeAsync();throw;}
-            app=web;Endpoint=origin;Status=options.EnableLan?"LAN HTTPS attiva; verificare fiducia e DNS su ogni client.":"Solo loopback HTTP di sviluppo; non raggiungibile da altri dispositivi.";Changed?.Invoke();
+            app=web;Endpoint=origin;Status=options.EnableLan?"LAN HTTPS attiva; verificare fiducia e DNS su ogni client.":options.EnableLoopbackHttps?"HTTPS locale attivo; accessibile solo da questo PC.":"Solo loopback HTTP di sviluppo; non raggiungibile da altri dispositivi.";Changed?.Invoke();
         }
         catch
         {
